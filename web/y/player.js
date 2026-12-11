@@ -2,6 +2,7 @@
 // Built once and reused (moving between pages continues seamlessly in the mini player).
 import { $, $$, el, esc, icon, fmtTime, settings, toast, copy, localUrl, parseT, toGate, SERVER_MAX_H, PUBLIC, IPHONE, IPAD, siteName, LIVE_CC_ENGINES, kept, modeReady } from "./util.js";
 import { $t, LANG, LANGS, LOCALE } from "./i18n.js";
+import { preferredAudio } from "./audio-choice.js";
 import { sound } from "./sound.js";
 import { sha256Prefix } from "./sha256.js";
 import { installDashCapabilities } from "./dash-capabilities.js";
@@ -1368,15 +1369,15 @@ export class Player {
     const best = ts.sort((a, b) => (Math.abs((a.height || 0) - h) - Math.abs((b.height || 0) - h)) ||
       ((b.videoCodec === cur?.videoCodec) - (a.videoCodec === cur?.videoCodec)) || fps(b) - fps(a) || b.bandwidth - a.bandwidth)[0];
     if (cur && best.id === cur.id) return;
-    this.sp.selectVariantTrack(best, true, 4);
+    this.sp.selectVariantTrack(best, true, this.mode === "shorts" ? 0 : 4);
     this.syncQualityLabel?.();
   }
   /** on load: the language picked last time if this video has it, else the original */
   startAudio() {
     const opts = this.audioOpts();
     if (opts.length < 2) return;
-    const want = (settings.audioLang && opts.find((o) => o.lang.split("-")[0] === settings.audioLang.split("-")[0] && !o.desc && !o.orig)) ||
-      opts.find((o) => o.orig);
+    const lang = this.mode === "shorts" ? settings.shortsAudioLang ?? settings.audioLang : settings.audioLang;
+    const want = preferredAudio(opts, lang);
     if (want && this.curAudio()?.key !== want.key) this.pickAudio(want.key);
   }
 

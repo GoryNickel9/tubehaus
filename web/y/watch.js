@@ -814,6 +814,47 @@ function commentHtml(c, reply = false) {
 }
 
 // ---------------------------------------------------------------- Shorts
+// Keep the native picker accessible to touch and keyboard users. The video element
+// moves between slides, so both late track events and listeners belong to one load.
+function shortAudioPicker(media, current) {
+  const ui = el(`<label class="ss-audio" hidden>
+    ${icon("audio")}<span></span><select aria-label="${esc($t("오디오 트랙"))}"></select>
+  </label>`);
+  const select = $("select", ui);
+  const code = $("span", ui);
+  const target = player.native ? player.video.audioTracks : player.sp;
+  const events = player.native ? ["change", "addtrack", "removetrack"] : ["trackschanged", "variantchanged", "adaptation"];
+  const sync = () => {
+    if (!current()) return;
+    const opts = player.audioOpts();
+    ui.hidden = opts.length < 2;
+    if (opts.length < 2) return;
+    if (select.length !== opts.length || opts.some((o, i) => select.options[i].value !== o.key)) {
+      select.replaceChildren(...opts.map((o) => new Option(o.label, o.key)));
+    }
+    const active = player.curAudio() || opts[0];
+    select.value = active.key;
+    ui.title = $t("오디오 트랙") + " · " + active.label;
+    code.textContent = active.lang.split("-")[0].toUpperCase();
+  };
+  select.onchange = () => {
+    if (!current()) return;
+    const pick = player.audioOpts().find((o) => o.key === select.value);
+    if (!pick) return;
+    player.pickAudio(pick.key);
+    if (!pick.desc) settings.shortsAudioLang = pick.orig ? "" : pick.lang;
+    select.blur();
+    sync();
+  };
+  media.append(ui);
+  for (const event of events) target?.addEventListener?.(event, sync);
+  sync();
+  return () => {
+    for (const event of events) target?.removeEventListener?.(event, sync);
+    ui.remove();
+  };
+}
+
 export async function shorts(page, m, alive) {
   const first = m[1];
   if (player.mode === "mini" || (player.info && state.route !== "watch")) stopPlayer();
@@ -880,7 +921,7 @@ export async function shorts(page, m, alive) {
     sc.append(s);
     io.observe(s);
   };
-  let loadingMore = false, active = null;
+  let loadingMore = false, active = null, removeAudio = null, loadSeq = 0;
   const moreShorts = async () => {
     if (loadingMore) return;
     loadingMore = true;
@@ -910,6 +951,9 @@ export async function shorts(page, m, alive) {
   }, { root: sc, threshold: [0.6] });
   async function activate(s) {
     if (active === s) return;
+    const seq = ++loadSeq;
+    removeAudio?.();
+    removeAudio = null;
     report();
     active = s;
     const id = s.dataset.id;
@@ -931,11 +975,13 @@ export async function shorts(page, m, alive) {
     } catch (e) { player.showErr(e.message); return; }
     // prefetch the next 2 Shorts
     prefetchNext(id);
-    if (active !== s) return;
+    if (!alive() || seq !== loadSeq) return;
     flushRecSig();   // a regular video that played until now
     W.id = id; W.info = info; W.v = remember([normVideo(info)])[0]; W.sentMeta = false; W.lastSave = 0; W.unwatchedAt = null; W.watchedLocked = false; W.pl = null;
     player.next = null; player.hasPrev = false;
     await player.load(info, { start: 0 });
+    if (!alive() || seq !== loadSeq) return;
+    removeAudio = shortAudioPicker(media, () => seq === loadSeq && alive() && player.info?.videoId === id);
     if (!hasPos(id)) ensurePos(id);
     player.video.loop = true;
     watched = 0; lastT = 0; cur = { id, info };
@@ -981,12 +1027,14 @@ export async function shorts(page, m, alive) {
   $(".up", page).onclick = () => go(-1);
   $(".down", page).onclick = () => go(1);
   const onKey = (e) => {
-    if (e.target.closest("input,textarea")) return;
+    if (e.target.closest("input,textarea,select")) return;
     if (e.key === "ArrowDown") { e.preventDefault(); go(1); }
     if (e.key === "ArrowUp") { e.preventDefault(); go(-1); }
   };
   addEventListener("keydown", onKey, true);
   pageCleanup.push(() => {
+    ++loadSeq;
+    removeAudio?.();
     report();
     player.video.removeEventListener("timeupdate", onTime);
     player.video.removeEventListener("volumechange", onVolume);
