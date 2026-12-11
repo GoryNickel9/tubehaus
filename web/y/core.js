@@ -138,6 +138,12 @@ function paintCardProgress(c) {
   if (!id) return;
   const p = posStore.get(id);
   const watched = isWatchedPos(p);
+  if (watched && c.closest("[data-home-unseen]") && !c.querySelector(".dur.live,.dur.up")) {
+    const row = c.closest(".shorts-shelf,.topic-shelf");
+    c.remove();
+    if (row && !row.querySelector(".card")) row.remove();
+    return;
+  }
   const f = progressFraction(p);
   c.classList.toggle("watched", watched);
   const th = c.querySelector(".th");
@@ -181,19 +187,23 @@ export function ensurePos(id) {
   posInflight.set(id, p);
   return p;
 }
-export async function fillProgress(root) {
-  const cards = $$(".card[data-vid]", root).filter((c) => !c.dataset.pos);
-  const ids = [...new Set(cards.map((c) => c.dataset.vid))].filter((id) => !posStore.has(id));
+export async function fetchPositions(ids, history = null) {
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
     const tokens = new Map(batch.map((id) => [id, posStore.token(id)]));
     try {
-      const d = await lib("pos?ids=" + batch.join(","), { quiet: true });
+      const d = await lib("pos?ids=" + batch.join(",") + (history && !PUBLIC ? "&history=1" : ""), { quiet: true });
+      if (history && Array.isArray(d?.history)) for (const id of d.history) history.add(id);
       for (const id of batch) {
         posStore.applyFetched(id, (d && d[id]) || null, tokens.get(id));
       }
     } catch { break; }
   }
+}
+export async function fillProgress(root) {
+  const cards = $$(".card[data-vid]", root).filter((c) => !c.dataset.pos);
+  const ids = [...new Set(cards.map((c) => c.dataset.vid))].filter((id) => !posStore.has(id));
+  await fetchPositions(ids);
   if (root !== document && !root.isConnected) return;
   for (const c of cards) {
     if (!posStore.has(c.dataset.vid)) continue; // batch failed: leave the card unmarked so the next call retries it

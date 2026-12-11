@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   WATCHED_RATIO,
+  unseenHomeItems,
   isWatchedPos,
   resolveWatchedLength,
   mergeHistoryMeta,
@@ -10,6 +11,15 @@ import {
   createPosStore,
 } from "../web/y/watched.js";
 import { libGet, libQuery, libPost, libAll } from "../web/y/locallib.js";
+
+{
+  const history = new Set(["imported", "partial", "live", "next", "boundary", "unknown"]);
+  const pos = { complete: [94, 100], partial: [50, 100], boundary: [93, 100], unknown: [0, 0] };
+  const items = ["complete", "new", "imported", "partial", "boundary", "unknown"].map((id) => ({ id }));
+  items.push({ live: true, id: "live" }, { upcoming: true, id: "next" }, { pl: {} });
+  assert.deepEqual(unseenHomeItems(items, history, (id) => pos[id]), [items[1], items[3], items[4], ...items.slice(6)]);
+  assert.equal(items.length, 9);
+}
 
 // ---------------------------------------------------------------- pure helper tests (strict > 0.93 semantics)
 assert.equal(WATCHED_RATIO, 0.93);

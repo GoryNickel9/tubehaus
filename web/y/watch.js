@@ -1,6 +1,7 @@
 // Watch page, Shorts, mini player
 import { $, $$, el, esc, icon, api, lib, settings, toast, fmtTime, fmtViews, fmtCount, ago, epoch, exactTime, thumb, normVideo, metaOf, pickThumb, fmtSubs, safeHtml, linkify, parseT, copy, PUBLIC, siteName, incognito } from "./util.js";
 import { videoInfo, videoInfoFast, prefetch, player, state, card, norm, remember, known, fillProgress, infinite, avatar, subBtn, navigate, videoMenu, shareDialog, saveDialog, downloadDialog, keysDialog, setList, inList, queue, setPosCache, hasPos, ensurePos, posToken, applyPosFetched, getPos, isWatched, setWatched, onWatchedChange, pageCleanup, popup, syncWatchedMenuItem, mi } from "./core.js";
+import { WATCHED_RATIO } from "./watched.js";
 import { loadPlaylist } from "./pages.js";
 import { capText } from "./player.js";
 import { $t, LANG, LOCALE, REGION } from "./i18n.js";
@@ -16,7 +17,7 @@ const W = {
   sentMeta: false,
   lastSave: 0,
   unwatchedAt: null,
-  watchedLocked: false,
+  watchedLocked: false, shortReady: false,
   watchedSession: new Set(),
   sigId: null, sigT: 0, sigAt: 0, sigSent: false, sigOn: false,   // this viewing, for the account's recommendations
 };
@@ -36,16 +37,23 @@ onWatchedChange(applyActiveWatchedGuard);
 function saveProgress(force) {
   const v = player.video;
   if (!W.id || !W.v || player.live || player.info?.videoId !== W.id || W.v.id !== W.id || incognito.on) return;
+  const short = player.mode === "shorts";
+  // A pause during a source change still belongs to the previous slide.
+  if (short && (!W.shortReady || isWatched(W.id))) return;
   const now = Date.now();
   if (!force && now - W.lastSave < 9000) return;
-  const t = Math.floor(v.currentTime), len = Math.floor(v.duration || W.v.len || 0);
+  const len = Math.floor(v.duration || W.v.len || 0);
+  // Looping Shorts have no ended event. Do not let the next lap undo completion.
+  const complete = short && len > 0 && v.duration > 0 && v.currentTime / v.duration > WATCHED_RATIO;
+  const t = complete ? len : Math.floor(v.currentTime);
   if (W.watchedLocked) return;
   if (W.unwatchedAt != null) {
     if (force === "beacon" || Math.abs(t - W.unwatchedAt) < 3) return;
     W.unwatchedAt = null;
   }
   W.lastSave = now;
-  if (t < 3 && !W.sentMeta) return;
+  if (t < 3 && !W.sentMeta && !complete) return;
+  if (complete) W.watchedLocked = true;
   setPosCache(W.id, t, len);
   const body = { id: W.id, t, len };
   if (!W.sentMeta) { body.meta = metaOf(W.v); W.sentMeta = true; }
@@ -830,6 +838,7 @@ export async function shorts(page, m, alive) {
   let watched = 0, lastT = 0, cur = null;
   const onTime = () => {
     const t = player.video.currentTime, dt = t - lastT;
+    if (cur && cur.id === W.id && !W.watchedLocked && t / player.video.duration > WATCHED_RATIO) saveProgress(true);
     if (dt > 0 && dt < 1.5) watched += dt;
     lastT = t;
   };
@@ -910,6 +919,8 @@ export async function shorts(page, m, alive) {
   }, { root: sc, threshold: [0.6] });
   async function activate(s) {
     if (active === s) return;
+    if (cur) saveProgress(true);
+    W.shortReady = false;
     report();
     active = s;
     const id = s.dataset.id;
@@ -931,11 +942,13 @@ export async function shorts(page, m, alive) {
     } catch (e) { player.showErr(e.message); return; }
     // prefetch the next 2 Shorts
     prefetchNext(id);
-    if (active !== s) return;
+    if (!alive() || active !== s) return;
     flushRecSig();   // a regular video that played until now
     W.id = id; W.info = info; W.v = remember([normVideo(info)])[0]; W.sentMeta = false; W.lastSave = 0; W.unwatchedAt = null; W.watchedLocked = false; W.pl = null;
     player.next = null; player.hasPrev = false;
     await player.load(info, { start: 0 });
+    if (!alive() || active !== s) return;
+    W.shortReady = true;
     if (!hasPos(id)) ensurePos(id);
     player.video.loop = true;
     watched = 0; lastT = 0; cur = { id, info };
@@ -992,8 +1005,8 @@ export async function shorts(page, m, alive) {
     player.video.removeEventListener("volumechange", onVolume);
     removeEventListener("keydown", onKey, true);
     io.disconnect();
-    saveProgress(true);
     player.video.loop = false;
     stopPlayer();
+    W.shortReady = false;
   });
 }

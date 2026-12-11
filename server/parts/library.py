@@ -97,9 +97,39 @@ def _yt_meta(v):
     return out if re.fullmatch(r"[\w-]{11}", out["id"]) else None
 
 
+def _takeout_index(add=(), check=(), remove=None):
+    """Extra Takeout IDs stay out of ytlib.json, which is rewritten on each progress save.
+    Call with yt_lock held. Only the current library's requested IDs leave the server.
+    """
+    import sqlite3
+    from contextlib import closing
+    if not own_lib():
+        return set()
+    path = _ytlib_file() + ".takeout.sqlite3"
+    if not add and not os.path.exists(path):
+        return set()
+    if remove == "*":
+        os.remove(path)
+        return set()
+    if add:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS watched (id TEXT PRIMARY KEY) WITHOUT ROWID")
+        if add:
+            db.executemany("INSERT OR IGNORE INTO watched VALUES (?)", ((v,) for v in add))
+        if remove:
+            db.execute("DELETE FROM watched WHERE id = ?", (remove,))
+        if check:
+            marks = ",".join("?" for _ in check)
+            return {r[0] for r in db.execute(f"SELECT id FROM watched WHERE id IN ({marks})", check)}
+    return set()
+
+
 def _yt_del_hist(d, vid):
     d["hist"] = [x for x in d["hist"] if x["id"] != vid]
     d["pos"].pop(vid, None)
+    if VID.fullmatch(vid):
+        _takeout_index(remove=vid)
 
 
 def _yt_merge_meta(old, meta, vid, now):
@@ -306,6 +336,7 @@ def ytlib_post(path, b):
         elif path.endswith("/yt/hist/del"):
             if b.get("all"):
                 d["hist"], d["pos"] = [], {}
+                _takeout_index(remove="*")
             else:
                 _yt_del_hist(d, str(b.get("id", "")))
         elif path.endswith("/yt/block"):            # channels hidden on every device (#253): id -> name
@@ -371,7 +402,13 @@ def ytlib_query(path, qs):
         return {k: m.get(k, []) for k in MUSIC_LISTS}
     if path.endswith("/yt/pos"):
         ids = [i for i in qs.get("ids", "").split(",") if re.fullmatch(r"[\w-]{11}", i)][:200]
-        return {i: d["pos"][i][:2] for i in ids if i in d["pos"]}
+        result = {i: d["pos"][i][:2] for i in ids if i in d["pos"]}
+        if qs.get("history") == "1" and own_lib():
+            with yt_lock:
+                seen = _takeout_index(check=ids)
+            seen.update(h["id"] for h in d["hist"])
+            result["history"] = [i for i in ids if i in seen]
+        return result
     if path.endswith("/yt/hist"):
         n, o, q = min(int(qs.get("n") or 40), 200), int(qs.get("o") or 0), (qs.get("q") or "").strip().lower()
         h = [x for x in d["hist"] if not q or q in (x.get("title", "") + " " + x.get("author", "")).lower()]

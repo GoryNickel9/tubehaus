@@ -22,6 +22,11 @@ export function isVideoWatched(pos, inHist = false) {
   return !!inHist;
 }
 
+// Only recommendations are filtered. A resume point beats a history-only import.
+export function unseenHomeItems(items, history, getPos) {
+  return items.filter((v) => v.pl || v.live || v.upcoming || !isVideoWatched(getPos(v.id), history.has(v.id)));
+}
+
 export function resolveWatchedLength(meta, oldHist, oldPos) {
   const metaLen = meta && +meta.len > 0 ? Math.floor(+meta.len) : 0;
   const histLen = oldHist && +oldHist.len > 0 ? Math.floor(+oldHist.len) : 0;

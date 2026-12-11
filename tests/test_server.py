@@ -1820,6 +1820,42 @@ class ImportExport(unittest.TestCase):
                          [("dQw4w9WgXcQ", "Never & Gonna", "Rick & Co"), ("9bZkp7q19f0", "Gangnam", "")])
         self.assertGreater(p["hist"][0]["at"], p["hist"][1]["at"])
 
+    def test_takeout_home_index(self):
+        a, b, c = "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"
+        payload = {"text": json.dumps([{"titleUrl": "https://www.youtube.com/watch?v=" + a}]),
+                   "takeoutIds": a + b + c + b}
+        path = pathlib.Path(ts.YTLIB + ".takeout.sqlite3")
+        self.addCleanup(path.unlink, missing_ok=True)
+        self.assertEqual(ts.ytlib_import(dict(payload, takeoutIds="bad"))[0], 400)
+        self.assertEqual(ts.ytlib_import(dict(payload, takeoutIds="!" * 11))[0], 400)
+        self.assertEqual(ts.ytlib_import(dict(payload, dry=True))[0], 200)
+        self.assertFalse(path.exists())
+        for _ in range(2):
+            self.assertEqual(ts.ytlib_import(payload)[0], 200)
+        self.assertEqual(ts.ytlib_query("/api/p/yt/hist", {})["total"], 1)
+        self.assertEqual(ts.ytlib_query("/api/p/yt/pos", {"ids": b}), {})
+
+        def lookup(ids):
+            return ts.ytlib_query("/api/p/yt/pos", {"ids": ids, "history": "1"})
+
+        self.assertEqual(lookup(a + "," + b)["history"], [a, b])
+        self.assertEqual(lookup("bad")["history"], [])
+        ts.ytlib_post("/api/p/yt/pos", {"id": b, "t": 4, "len": 20})
+        self.assertEqual(lookup(b), {b: [4, 20], "history": [b]})
+        accounts, user = ts.ACCOUNTS, getattr(ts._req, "user", None)
+        try:
+            ts.ACCOUNTS, ts._req.user = True, "other_user"
+            self.assertEqual(lookup(b)["history"], [])
+        finally:
+            ts.ACCOUNTS, ts._req.user = accounts, user
+        ts.ytlib_post("/api/p/yt/watched", {"id": b, "watched": False})
+        self.assertEqual(lookup(b), {"history": []})
+        ts.ytlib_post("/api/p/yt/hist/del", {"id": a})
+        self.assertEqual(lookup(a + "," + c)["history"], [c])
+        ts.ytlib_post("/api/p/yt/hist/del", {"all": True})
+        self.assertFalse(path.exists())
+        self.assertEqual(lookup(c)["history"], [])
+
     def test_takeout_playlists(self):
         new = "Video ID,Playlist Video Creation Timestamp\ndQw4w9WgXcQ,2024-01-02T03:04:05+00:00\n"
         p = self.parse(new, "Cats-videos.csv")
