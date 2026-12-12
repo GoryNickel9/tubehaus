@@ -89,7 +89,7 @@ fun VideoCard(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis)
                 Text(v.details(app, calm), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
@@ -115,8 +115,8 @@ fun VideoRow(v: Video, app: AppState, queue: List<Video> = emptyList(), earlier:
         if (!app.store.settings.value.hideThumbs) Thumb(v, app, Modifier.width(tw), rounded = if (big) 18 else 12)
         Column(Modifier.weight(1f).padding(start = if (big) 16.dp else 10.dp)) {
             val title = titleOf(v, app)
-            if (big) Text(title, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            else Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (big) Text(title, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis)
+            else Text(title, style = MaterialTheme.typography.titleSmall, maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis)
             Text(v.details(app, calm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
@@ -257,7 +257,7 @@ fun BigCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
             }
             Column(Modifier.weight(1f)) {
                 Text(titleOf(v, app), fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    lineHeight = 20.sp, maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis)
                 // the channel, views and age, as on the classic card
                 Text(v.details(app, calm), style = MaterialTheme.typography.bodySmall,
                     color = c.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -293,7 +293,7 @@ fun HeroCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = if (phone) 18.dp else 28.dp, end = 56.dp, bottom = if (phone) 16.dp else 24.dp)
             .widthIn(max = 720.dp)) {
             Text(titleOf(v, app), color = Color.White, fontSize = if (phone) 19.sp else 26.sp, fontWeight = FontWeight.ExtraBold,
-                lineHeight = if (phone) 24.sp else 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                lineHeight = if (phone) 24.sp else 32.sp, maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis)
             Text(v.details(app, calm), color = Color(0xD9FFFFFF), style = MaterialTheme.typography.bodySmall, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
@@ -344,7 +344,7 @@ fun ResumeCard(app: AppState) {
         Thumb(v, app, Modifier.width(if (phone) 136.dp else 200.dp), rounded = 12)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(tr("Pick up where you left off"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2,
+            Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = arrowLines(app),
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             // "0:00 / 12:34" in every language: right to left the two times swapped places (#390)
             Text(duration(p[0].toInt()).ifEmpty { "0:00" } + " / " + duration(p[1].toInt()), style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),

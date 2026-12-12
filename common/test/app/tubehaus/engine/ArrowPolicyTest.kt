@@ -1,0 +1,60 @@
+package app.tubehaus.engine
+
+import app.tubehaus.data.Settings
+import app.tubehaus.data.storeJson
+import app.tubehaus.ui.ArrowVote
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ArrowPolicyTest {
+    private val video = Video("OFFxjNpN9aM", "HO PROVATO il GIOCO 🚀", lengthSec = 1520)
+    private val opt = ArrowOptions()
+
+    @Test fun defaultsAndSeedMatchBrowser() {
+        val old = storeJson.decodeFromString(Settings.serializer(), """{"dearrowThumbs":false}""")
+        assertFalse(old.dearrowThumbs)
+        assertEquals(opt, old.arrow)
+        val d = ArrowPolicy.resolve(video, null, opt)
+        assertEquals("Ho provato il gioco", d.title)
+        assertEquals("random", d.kind)
+        assertEquals(155.170391, d.time!!, 0.001)
+        assertEquals(0.5678500605281442, ArrowPolicy.fraction("dQw4w9WgXcQ"), 1e-10)
+    }
+
+    @Test fun trustedOriginalPreventsRandomReplacement() {
+        val data = parse("""{"thumbnails":[{"original":true,"votes":1}],"titles":[{"title":"THE >iPhone","locked":true}]}""").jsonObject
+        val d = ArrowPolicy.resolve(video, data, opt)
+        assertEquals("The iPhone", d.title)
+        assertEquals("original", d.kind)
+        assertEquals("Ho provato il gioco", ArrowPolicy.resolve(video, data, opt.copy(crowd = false)).title)
+        assertEquals(video.title, ArrowPolicy.resolve(video, data, opt.copy(titles = false)).title)
+        assertEquals("THE iPhone", ArrowPolicy.resolve(video, data, opt.copy(formatCustom = false)).title)
+    }
+
+    @Test fun prefersServerTimeAndLocalVotes() {
+        val data = parse("""{"thumbnails":[{"timestamp":2,"votes":-1}],"randomTime":0.32,"videoDuration":100}""").jsonObject
+        assertEquals(32.0, ArrowPolicy.resolve(video, data, opt).time!!, 0.0)
+        val vote = ArrowVote("test", title = "My choice", seconds = 0.0)
+        val payload = vote.payload(video, "local")
+        val saved = vote.rememberChoice(null, payload)
+        assertNull(saved["userID"])
+        assertEquals(0.0, ArrowPolicy.resolve(video, data, opt, saved).time!!, 0.0)
+        assertTrue(vote.copy(down = true).rememberChoice(saved, payload).isEmpty())
+    }
+
+    @Test fun privacyAndCasual() {
+        val data = parse("""{"casualVotes":[{"id":"funny","count":1}],"titles":[{"votes":3,"title":"Other"}]}""").jsonObject
+        assertFalse(ArrowPolicy.resolve(video, data, opt.copy(casual = true)).custom)
+        assertTrue(ArrowPolicy.resolve(video, data, opt.copy(casual = true, thresholds = mapOf("funny" to 2))).custom)
+        assertFalse(opt.copy(service = "lists").remote(true))
+        assertFalse(opt.copy(service = "off").remote(false))
+        assertFalse(opt.keepVotes(true))
+        assertTrue(opt.copy(privateVotes = true).keepVotes(true))
+        assertNull(ArrowPolicy.server("https://x@other"))
+        assertNull(ArrowPolicy.server("file:///etc"))
+        assertEquals("https://example.org/api", ArrowPolicy.server("https://example.org/api/"))
+        assertEquals("avatar", ArrowPolicy.resolve(video.copy(upcoming = true), null, opt).kind)
+        assertEquals("blank", ArrowPolicy.resolve(video, null, opt.copy(fallback = "blank")).kind)
+    }
+}

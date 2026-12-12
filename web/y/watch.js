@@ -509,7 +509,7 @@ function renderInfo(page, info) {
   const hashtags = (info.keywords || []).slice(0, 3);
   box.innerHTML = `
     <div class="w-tags">${hashtags.map((k) => `<a href="/results?search_query=${encodeURIComponent(k)}" data-nav dir="auto">#${esc(k.replace(/\s+/g, ""))}</a>`).join(" ")}</div>
-    <h1 class="w-title" dir="auto" data-da-vid="${esc(v.id)}">${esc(info.title)}</h1>
+    <h1 class="w-title" dir="auto" data-da-vid="${esc(v.id)}" data-da-channel="${esc(info.authorId || "")}">${esc(info.title)}</h1>
     <div class="w-row">
       <div class="w-owner">
         <a href="/channel/${esc(info.authorId)}" data-nav>${avatar(av, "md")}</a>
@@ -565,6 +565,7 @@ function renderInfo(page, info) {
     const seq = popup(e.currentTarget, [
       mi("queue", "playlists", $t("현재 재생목록에 추가")),
       mi("watched", watched ? "replay" : "check", watched ? $t("시청하지 않음으로 표시") : $t("시청함으로 표시")),
+      settings.dearrow ? mi("da", "tune", "DeArrow") : "",
       mi("transcript", "notes", $t("스크립트 표시")),
       player.chapters.length ? mi("chapters", "sort", $t("챕터")) : "",
       mi("yt", "open", $t("YouTube 에서 열기")),
@@ -573,6 +574,7 @@ function renderInfo(page, info) {
     ].join(""), async (a) => {
       if (a === "queue") queue.add(v);
       if (a === "watched") await setWatched(v, !watched);
+      if (a === "da") (await import("./dearrow-panel.js")).openDeArrow(v);
       if (a === "transcript") openPanel("transcript");
       if (a === "chapters") openPanel("chapters");
       if (a === "yt") open(`https://www.youtube.com/watch?v=${v.id}`, "_blank", "noopener");
@@ -694,7 +696,7 @@ function renderPlaylistPanel(page) {
     <div class="plp-h"><div><b dir="auto">${esc(p.title)}</b><div class="s">${esc(p.author || "")} - ${plPos(p)}</div></div>
       <div class="plp-btns"><button class="lp ${loopOn ? "on" : ""}" title="${$t("재생목록 반복")}">${icon("loop")}</button><button class="sf ${shufOn ? "on" : ""}" title="${$t("셔플")}">${icon("shuffle")}</button>
       <button class="cl" title="${$t("접기")}">${icon("expand")}</button></div></div>
-    <div class="plp-list">${p.videos.map((v, i) => `<a class="plp-it ${i === cur ? "cur" : ""}" href="/watch?v=${esc(v.id)}&list=${encodeURIComponent(p.id)}&index=${i + 1}" data-nav>
+    <div class="plp-list">${p.videos.map((v, i) => `<a class="plp-it ${i === cur ? "cur" : ""}" data-vid="${esc(v.id)}" data-da-length="${+v.len || 0}" data-da-channel="${esc(v.authorId || "")}" href="/watch?v=${esc(v.id)}&list=${encodeURIComponent(p.id)}&index=${i + 1}" data-nav>
       <span class="ix">${i === cur ? icon("play") : i + 1}</span><span class="th"><img loading="lazy" src="${thumb(v.id, "mqdefault")}" alt="">${v.len ? `<span class="dur">${fmtTime(v.len)}</span>` : ""}</span>
       <span class="tx"><span class="t" dir="auto">${esc(v.title)}</span><span class="s" dir="auto">${esc(v.author)}</span></span></a>`).join("")}</div></div>`;
   const on = box.querySelector(".plp-it.cur");

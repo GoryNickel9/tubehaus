@@ -398,7 +398,7 @@ private fun ShortsShelf(app: AppState, edge: androidx.compose.ui.unit.Dp) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xCC000000))))
                 Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                     Text(titleOf(v, app), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis)
                     if (v.viewsText.isNotEmpty()) Text(v.viewsText, color = Color(0xE6FFFFFF), fontSize = 12.sp, maxLines = 1,
                         modifier = Modifier.padding(top = 2.dp))
                 }
@@ -470,7 +470,7 @@ private fun Pick(app: AppState, v: Video, i: Int, count: Int) {
             Text(tr("Today's pick") + "  ${i + 1}/$count", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(Round(50)).background(Color(0x40FFFFFF)).padding(horizontal = 9.dp, vertical = 3.dp))
             Text(titleOf(v, app), color = Color.White, fontSize = if (phone) 18.sp else 32.sp, lineHeight = if (phone) 23.sp else 38.sp,
-                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = arrowLines(app), overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp))
             Text(v.details(app, calm), color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
@@ -515,7 +515,7 @@ private fun ShelfRow(app: AppState, title: String, videos: List<Video>, edge: an
         items(videos, key = { it.id }) { v ->
             Column(Modifier.width(cardW).clip(Round(20.dp)).tvClickable(Round(20.dp)) { app.watch(v) }) {
                 Thumb(v, app, Modifier.fillMaxWidth(), rounded = 20)
-                Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2,
+                Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = arrowLines(app),
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
                 Text(v.details(app, calm), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 10.dp))

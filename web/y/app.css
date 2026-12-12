@@ -2086,3 +2086,28 @@ html[dir="rtl"].tv body[data-route="watch"] { padding-right: 0; }
 /* text from YouTube and from people (descriptions, comments, posts) is laid out paragraph by paragraph in its own
    direction: an English comment under an Arabic interface (or an Arabic one under an English) reads as written */
 .w-dtext, .cm-text, .post .pc, .about, .pl-desc { unicode-bidi: plaintext; text-align: start; }
+
+/* DeArrow controls and local storyboard crop */
+.da-options { min-width: 0; border: 0; margin: 0; padding: 0; }
+.da-options:disabled { opacity: .55; }
+.da-options summary, .da-panel summary { cursor: pointer; padding: 12px 0; }
+.da-options input:not(.sw), .da-panel :is(input, select) { color: var(--fg); background: var(--bg2); border: 1px solid var(--fg3); border-radius: 10px; padding: 9px; max-width: 100%; }
+.da-endpoint, .da-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
+.da-endpoint input, .da-line span { flex: 1 1 155px; min-width: 0; overflow-wrap: anywhere; }
+.da-endpoint button, .da-panel button, .da-compare { padding: 8px 12px; border-radius: 20px; background: var(--chip); color: var(--fg); }
+.da-panel button, .da-panel input { margin: 4px 2px; }
+.da-panel input { width: 100%; box-sizing: border-box; }
+.da-line { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.da-panel p { margin: 10px 0; overflow-wrap: anywhere; }
+.da-panel a { text-decoration: underline; }
+.da-pending.da-title-pending .t, .da-pending.da-frame-pending .th img, .w-title.da-pending.da-title-pending { visibility: hidden; }
+.card.da-active:not(.short) .t { -webkit-line-clamp: var(--da-lines); max-height: none; }
+.da-active > .th :is(img, .da-frame) { filter: saturate(var(--da-sat)); }
+.da-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.th img.da-blank { visibility: hidden; }
+.th img.da-avatar { object-fit: contain; background: var(--chip); }
+.da-compare { font-size: 12px; font-weight: 600; }
+.card > .da-compare { position: absolute; top: 6px; left: 6px; z-index: 3; background: #101012dc; color: white; }
+@media (hover: hover) {
+  html:not(.da-always) .card:not(:hover):not(:focus-within) > .da-compare { opacity: 0; }
+}

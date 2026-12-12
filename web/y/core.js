@@ -299,27 +299,29 @@ export function card(v, kind = "grid", extra = "") {
   const href = v.short ? `/shorts/${v.id}` : `/watch?v=${v.id}${extra}`;
   const by = v.authorId ? `<a href="/channel/${esc(v.authorId)}" data-nav class="by" dir="auto">${esc(v.author)}${v.verified ? icon("verified", "vf") : ""}</a>` : `<span class="by" dir="auto">${esc(v.author)}</span>`;
   const more = `<button class="dots" data-menu="${esc(v.id)}" aria-label="${$t("작업 메뉴")}">${icon("more")}</button>`;
+  const variant = /^(hq|mq|sd|maxres)(?:default|\d+)_custom_\d+$/.test(v.experimentThumb) ? v.experimentThumb : "";
+  const da = `data-da-length="${+v.len || 0}" data-da-channel="${esc(v.authorId || "")}" data-da-avatar="${esc(chAvatar(v) || "")}" data-da-type="${v.upcoming ? "upcoming" : v.live ? "live" : v.short ? "short" : ""}" data-da-ab="${variant}"`;
   const th = `<a href="${href}" data-nav class="th"><img loading="lazy" src="${thumb(v.id)}" alt="">${badge(v)}</a>`;
   if (kind === "short") {
-    return `<div class="card short" data-vid="${esc(v.id)}"><a href="/shorts/${esc(v.id)}" data-nav class="th"><img loading="lazy" src="${thumb(v.id, "oar2")}" onerror="this.onerror=null;this.classList.add('lb');this.src='${thumb(v.id)}'" onload="if(this.naturalWidth<=120&&!this.classList.contains('lb')){this.classList.add('lb');this.src='${thumb(v.id)}'}" alt=""></a>
+    return `<div class="card short" data-vid="${esc(v.id)}" ${da}><a href="/shorts/${esc(v.id)}" data-nav class="th"><img loading="lazy" src="${thumb(v.id, "oar2")}" onerror="this.onerror=null;this.classList.add('lb');this.src='${thumb(v.id)}'" onload="if(this.naturalWidth<=120&&!this.classList.contains('lb')){this.classList.add('lb');this.src='${thumb(v.id)}'}" alt=""></a>
       <div class="meta"><a href="/shorts/${esc(v.id)}" data-nav class="t" dir="auto">${esc(v.title)}</a><div class="s">${v.views != null ? fmtViews(v.views) : ""}</div></div>${more}</div>`;
   }
   if (kind === "grid") {
     const av = chAvatar(v);
-    return `<div class="card grid" data-vid="${esc(v.id)}">${th}
+    return `<div class="card grid" data-vid="${esc(v.id)}" ${da}>${th}
       <div class="meta">${v.authorId ? `<a href="/channel/${esc(v.authorId)}" data-nav class="avl">${avatar(av)}</a>` : ""}
       <div class="tx"><a href="${href}" data-nav class="t" dir="auto" title="${esc(v.title)}">${esc(v.title)}</a>${by}<div class="s">${metaLine(v)}</div></div>${more}</div></div>`;
   }
   if (kind === "row") {
     const av = chAvatar(v);
-    return `<div class="card row" data-vid="${esc(v.id)}">${th}
+    return `<div class="card row" data-vid="${esc(v.id)}" ${da}>${th}
       <div class="tx"><a href="${href}" data-nav class="t" dir="auto" title="${esc(v.title)}">${esc(v.title)}</a><div class="s">${metaLine(v)}</div>
       <div class="chl">${v.authorId ? `<a href="/channel/${esc(v.authorId)}" data-nav>${avatar(av, "sm")}</a>` : ""}${by}</div>
       ${v.desc ? `<div class="d">${esc(v.desc.slice(0, 160))}</div>` : ""}
       <div class="bd">${v.isNew ? `<i>${$t("새 동영상")}</i>` : ""}${v.is4k ? "<i>4K</i>" : ""}${v.cc ? `<i>${$t("자막")}</i>` : ""}</div></div>${more}</div>`;
   }
   // compact
-  return `<div class="card compact" data-vid="${esc(v.id)}">${th}<div class="tx"><a href="${href}" data-nav class="t" dir="auto" title="${esc(v.title)}">${esc(v.title)}</a>${by}<div class="s">${metaLine(v)}</div></div>${more}</div>`;
+  return `<div class="card compact" data-vid="${esc(v.id)}" ${da}>${th}<div class="tx"><a href="${href}" data-nav class="t" dir="auto" title="${esc(v.title)}">${esc(v.title)}</a>${by}<div class="s">${metaLine(v)}</div></div>${more}</div>`;
 }
 export function channelCard(c) {
   const th = pickThumb(c.authorThumbnails, 176);
@@ -460,6 +462,7 @@ export function videoMenu(anchor, v, ctx = {}) {
     mi("wl", "later", inList("wl", v.id) ? $t("나중에 볼 동영상에서 삭제") : $t("나중에 볼 동영상에 저장")),
     mi("save", "save", $t("재생목록에 저장")),
     v.live || PUBLIC ? "" : mi("dl", "download", $t("오프라인 저장 (다운로드)")),
+    settings.dearrow ? mi("da", "tune", "DeArrow") : "",
     mi("share", "share", $t("공유")),
     PUBLIC ? "" : mi("cast", "tv", $t("TV로 보내기")),
     "<hr>",
@@ -477,6 +480,7 @@ export function videoMenu(anchor, v, ctx = {}) {
     if (a === "wl") setList("wl", v, !inList("wl", v.id));
     if (a === "save") saveDialog(v);
     if (a === "dl") downloadDialog(v);
+    if (a === "da") (await import("./dearrow-panel.js")).openDeArrow(v);
     if (a === "share") shareDialog(v);
     if (a === "cast") import("./cast.js").then((m) => m.castTo(v, anchor));
     if (a === "chan") navigate(`/channel/${v.authorId}`);
@@ -925,6 +929,7 @@ async function hoverPreview(th, id) {
 export function initCardHover() {
   document.addEventListener("pointerover", (e) => {
     const th = e.target.closest(".card .th");
+    if (settings.dearrow && settings.daHover) return;
     if (!th || th.dataset.hov || e.pointerType !== "mouse") return;
     const id = th.closest("[data-vid]")?.dataset.vid;
     if (!id) return;

@@ -356,6 +356,7 @@ fun TvWatch(app: AppState) {
                     }
                     val token = pb.details?.commentsToken?.takeIf { !app.store.settings.value.hideComments }
                     if (token != null) TvRoundButton(Sym.Comment.outline, tr("Comments"), Modifier.focusRequester(commentsButton), on = comments) { settings = false; comments = !comments }
+                    if (app.store.settings.value.dearrow && v != null) TvRoundButton(Sym.Tune.outline, "DeArrow") { app.arrowVideo = v }
                     TvRoundButton(Sym.Settings.fill, tr("Settings"), Modifier.focusRequester(settingsFocus).onFocusChanged { settingsFocused = it.isFocused }, on = settings) { settings = !settings }
                     Spacer(Modifier.weight(1f))
                     // the channel: its page, and subscribing

@@ -60,6 +60,22 @@ def heat_page(qs):
 DEARROW_THUMB = "https://dearrow-thumb.ajay.app/api/v1/getThumbnail"
 
 
+def dearrow_meta(qs):
+    """Fixed YouTube origins only. The client crops a tile locally, without requesting playable streams."""
+    vid, kind = qs.get("v", ""), qs.get("kind", "")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", vid) or kind not in ("title", "frames"):
+        return 400, {"error": "bad request"}
+    try:
+        if kind == "title":
+            data = json.loads(get("https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=" + vid, 6))
+            return 200, {"title": str(data.get("title") or "")[:500]}
+        data = it_call("player", {"videoId": vid, "contentCheckOk": True, "racyCheckOk": True}, *ENG_PLAYERS[0], timeout=7)
+        spec = _dig(data, "storyboards", "playerStoryboardSpecRenderer", "spec")
+        return 200, {"frames": _storyboards(spec, vid), "duration": int(_dig(data, "videoDetails", "lengthSeconds") or 0)}
+    except (EngError, OSError, ValueError, TypeError, RuntimeError, AttributeError):
+        return 502, {"error": "preview unavailable"}
+
+
 def dearrow_thumb(qs):
     """(status, content type, bytes)"""
     vid, t = qs.get("v") or "", qs.get("t") or ""

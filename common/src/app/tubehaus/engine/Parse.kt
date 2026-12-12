@@ -107,6 +107,9 @@ fun bestImage(e: JsonElement?): String {
     return https(list.maxByOrNull { (it.at("width").int ?: 0) }?.at("url").str)
 }
 
+private fun variant(image: JsonElement?, id: String): String =
+    Regex("""/vi(?:_webp)?/$id/((?:hq|mq|sd|maxres)(?:default|\d+)_custom_\d+)\.""").find(bestImage(image))?.groupValues?.get(1).orEmpty()
+
 private fun videoRenderer(v: JsonElement): Video? {
     val id = v.at("videoId").str?.takeIf { ID.matches(it) } ?: return null
     val byline = v.at("longBylineText") ?: v.at("ownerText") ?: v.at("shortBylineText")
@@ -126,6 +129,8 @@ private fun videoRenderer(v: JsonElement): Video? {
         views = countOf(views),
         publishedText = v.at("publishedTimeText").text ?: "",
         live = live,
+        upcoming = "UPCOMING" in overlays || v.at("upcomingEventData") != null,
+        experimentThumb = variant(v.at("thumbnail"), id),
         short = v.at("navigationEndpoint.reelWatchEndpoint") != null || "SHORTS" in overlays,
         members = badges.any { "MEMBERS" in it },
         avatar = bestImage(v.at("channelThumbnailSupportedRenderers") ?: v.at("channelThumbnail")),
@@ -168,6 +173,8 @@ private fun lockup(v: JsonElement): Item? {
             publishedText = dateText,
             live = live,
             avatar = bestImage(meta?.at("image")),
+            upcoming = badges.any { it.at("badgeStyle").str?.contains("UPCOMING") == true },
+            experimentThumb = variant(image, id),
             // channel pages put a "Members only" badge in a metadata row of its own
             members = meta?.findAll("badgeStyle")?.any { (it.str ?: "").contains("MEMBERS") } == true,
         )

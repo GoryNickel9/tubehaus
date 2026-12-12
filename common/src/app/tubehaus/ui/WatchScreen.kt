@@ -670,6 +670,7 @@ private fun Actions(app: AppState, v: Video, has: (String) -> Boolean) {
     val calm = app.store.settings.value.calm
     // the dislike count YouTube hides: Return YouTube Dislike's estimate
     var votes by remember(v.id) { mutableStateOf<Dislikes.Votes?>(null) }
+    val arrowEnabled = app.store.settings.state.collectAsState().value.dearrow
     val showVotes = app.store.settings.value.showDislikes && !calm
     if (showVotes) LaunchedEffect(v.id) { votes = Dislikes.votes(v.id) }
     // the thumb pops when you press it, as on YouTube: squeezed, then springing past its size and back
@@ -709,6 +710,7 @@ private fun Actions(app: AppState, v: Video, has: (String) -> Boolean) {
         }
         if (has("later")) item { ActionChip(if (saved) Sym.WatchLater.fill else Sym.WatchLater.outline, tr("Watch later")) { app.store.setInList("wl", v, !saved) } }
         if (has("save")) item { ActionChip(Sym.LibraryAdd.outline, tr("Save")) { pick = true } }
+        if (arrowEnabled) item { ActionChip(Sym.Tune.outline, "DeArrow") { app.arrowVideo = v } }
         if (has("share")) item { ActionChip(Sym.Share.outline, tr("Share")) { app.share(v.title, app.videoLink(v.id)) } }
         // nearby devices: carry on with this video on the TV or the computer
         if (app.store.settings.value.nearby && app.near.available) item {

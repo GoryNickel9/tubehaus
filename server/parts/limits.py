@@ -128,7 +128,7 @@ def public_blocked(method, path):
         return False
     if "/api/p/yt/" not in path and not path.endswith("/latest_version"):
         return False
-    allowed = {("GET", "/yt/feed"), ("GET", "/yt/shorts/next"), ("GET", "/yt/topic"), ("GET", "/yt/heat"), ("GET", "/yt/dathumb"), ("POST", "/yt/import"), ("POST", "/yt/export")}
+    allowed = {("GET", "/yt/feed"), ("GET", "/yt/shorts/next"), ("GET", "/yt/topic"), ("GET", "/yt/heat"), ("GET", "/yt/dathumb"), ("GET", "/yt/dameta"), ("POST", "/yt/import"), ("POST", "/yt/export")}
     return not any(method == m and path.endswith(suffix) for m, suffix in allowed)
 
 

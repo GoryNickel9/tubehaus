@@ -130,6 +130,9 @@ class Store(dir: Path) {
     private val scope = CoroutineScope(SupervisorJob() + Sys.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Diag.note("store", e) })
     val lib = JsonFile(dir / "library.json", Library.serializer(), Library(), scope)
     val taste = JsonFile(dir / "taste.json", Taste.serializer(), Taste(), scope)
+    // Keep private voter IDs out of settings, sync and library exports.
+    val arrowIds = JsonFile(dir / "dearrow-ids.json", MapSerializer(String.serializer(), String.serializer()), emptyMap(), scope)
+    val arrowVotes = JsonFile(dir / "dearrow-votes.json", MapSerializer(String.serializer(), JsonObject.serializer()), emptyMap(), scope)
     val settings = JsonFile(dir / "settings.json", Settings.serializer(), Settings(), scope)
     /**
      * Incognito (#416): until it's switched off or the app closes, nothing watched or searched is remembered

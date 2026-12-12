@@ -110,6 +110,7 @@ def eng_vitem(v, author="", author_id=""):
     return {"type": "video", "title": v.get("title") or "", "videoId": vid, "author": v.get("author") or author,
             "authorId": v.get("authorId") or author_id, "authorUrl": "/channel/" + (v.get("authorId") or author_id),
             "authorVerified": bool(v.get("authorVerified")), "authorThumbnails": v.get("authorThumbnails") or [],
+            **({"experimentThumb": v["experimentThumb"]} if v.get("experimentThumb") else {}),
             "videoThumbnails": _vthumbs(vid), "description": v.get("description") or "", "descriptionHtml": "",
             "viewCount": views if views is not None else 0, "viewCountText": views_text,
             "published": v.get("published") or eng_ago(pub_text), "publishedText": pub_text,

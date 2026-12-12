@@ -79,6 +79,9 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
     val extra get() = parent != null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + Quiet)
     /** F5: bumped to build the page again, which loads it afresh */
+    var arrowVideo by mutableStateOf<Video?>(null)
+    val arrowFlips = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    val arrowRevision = androidx.compose.runtime.mutableStateMapOf<String, Int>()
     val reload = androidx.compose.runtime.mutableIntStateOf(0)
     val stack = mutableStateListOf<Screen>(if (store.settings.value.homeOff) Screen.Subs else Screen.Home)
     private val homeRoot: Screen get() = if (store.settings.value.homeOff) Screen.Subs else Screen.Home

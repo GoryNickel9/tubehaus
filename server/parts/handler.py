@@ -458,6 +458,8 @@ class H(BaseHTTPRequestHandler):
         if p.endswith("/yt/heat"):
             d = heat_page(self.qs())
             return self.send(400 if d.get("error") else 200, d)
+        if p.endswith("/yt/dameta"):
+            return self.send(*dearrow_meta(self.qs()))
         if p.endswith("/yt/dathumb"):
             code, ctype, body = dearrow_thumb(self.qs())
             self.send_response(code)

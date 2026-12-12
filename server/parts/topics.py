@@ -96,10 +96,13 @@ def _byline(o):
 
 
 def _video(vid, title, author="", author_id="", length=0, views_text="", published_text="", live=False, upcoming=False,
-           short=False, avatar=None):
+           short=False, avatar=None, image=None):
+    # Pass only the filename of a YouTube experiment, never a remote URL or its tracking parameters.
+    alt = next((m[1] for u in _all(image or {}, "url") if isinstance(u, str)
+                and (m := re.search(r"/vi(?:_webp)?/" + re.escape(vid) + r"/((?:hq|mq|sd|maxres)(?:default|\d+)_custom_\d+)\.", u))), None)
     return {"type": "video", "videoId": vid, "title": title, "author": author, "authorId": author_id,
             "lengthSeconds": length, "viewCountText": views_text, "publishedText": published_text,
-            "liveNow": live, "isUpcoming": upcoming, "short": short, "authorThumbnails": avatar or []}
+            **({"experimentThumb": alt} if alt else {}), "liveNow": live, "isUpcoming": upcoming, "short": short, "authorThumbnails": avatar or []}
 
 
 def topic_item(kind, v, lists=False):
@@ -123,7 +126,7 @@ def topic_item(kind, v, lists=False):
                       _txt(v.get("viewCountText")) or _txt(v.get("shortViewCountText")), _txt(v.get("publishedTimeText")),
                       live, upcoming, "SHORTS" in overlays or bool(_dig(v, "navigationEndpoint", "reelWatchEndpoint")),
                       _thumbs(_dig(v, "channelThumbnailSupportedRenderers", "channelThumbnailWithLinkRenderer", "thumbnail")
-                              or v.get("channelThumbnail") or {}))
+                              or v.get("channelThumbnail") or {}), image=v.get("thumbnail"))
     if kind == "lockupViewModel":
         cid_ = v.get("contentId")
         if not isinstance(cid_, str) or _dig(v, "metadata", "feedAdMetadataViewModel"):
@@ -149,7 +152,9 @@ def topic_item(kind, v, lists=False):
             author = rows[0][0] if len(rows) > 1 else ""
             stats = rows[-1] if rows else []
             return _video(cid_, title, author, ids[0] if ids else "", _secs(badge), stats[0] if stats else "",
-                          stats[1] if len(stats) > 1 else "", live, False, False, _thumbs(_dig(meta, "image", "decoratedAvatarViewModel", "avatar", "avatarViewModel", "image") or {}))
+                          stats[1] if len(stats) > 1 else "", live, any("UPCOMING" in str(b.get("badgeStyle")) for b in badges if isinstance(b, dict)),
+                          False, _thumbs(_dig(meta, "image", "decoratedAvatarViewModel", "avatar", "avatarViewModel", "image") or {}),
+                          image=v.get("contentImage"))
         # a mix next to a video: it plays from its first video, which YouTube names (RD + that video's id, or not)
         seed = lists and re.fullmatch(r"RD[\w-]+", cid_) and not cid_.startswith("RDCLAK") and (
             _dig(v, "rendererContext", "commandContext", "onTap", "innertubeCommand", "watchEndpoint", "videoId") or cid_[2:])

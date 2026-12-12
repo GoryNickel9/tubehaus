@@ -10,7 +10,6 @@ import kotlinx.coroutines.CancellationException
 import app.tubehaus.data.Watched
 import app.tubehaus.engine.YouTube
 import app.tubehaus.engine.Sys
-import app.tubehaus.engine.DeArrow
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -36,9 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -121,30 +118,6 @@ private object ChannelAvatars {
     }
 }
 
-/** DeArrow's title and thumbnail for [v] while switched on: asked once per video, then kept */
-@Composable
-fun branded(v: Video, app: AppState, thumbnail: Boolean = false): DeArrow.Brand? {
-    if (v.short || v.id.isEmpty() || (thumbnail && v.live)) return null
-    val settings by app.store.settings.state.collectAsState()
-    if (!settings.dearrow || (thumbnail && (!settings.dearrowThumbs || settings.hideThumbs))) return null
-    var b by remember(v.id) { mutableStateOf(DeArrow.cached(v.id)) }
-    LaunchedEffect(v.id) { if (b == null) b = DeArrow.brand(v.id) }
-    return b
-}
-
-@Composable
-internal fun DeArrowFrame(v: Video, app: AppState) {
-    val sec = branded(v, app, thumbnail = true)?.timeSec ?: return
-    val url = DeArrow.thumbUrl(v.id, sec)
-    androidx.compose.runtime.key(url) {
-        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    }
-}
-
-/** the title to show: DeArrow's when it has one */
-@Composable
-fun titleOf(v: Video, app: AppState): String = branded(v, app)?.title?.ifEmpty { null } ?: v.title
-
 internal fun watchedMenuLabel(watched: Boolean): String = tr(if (watched) "Mark as not watched" else "Mark as watched")
 
 @Composable
@@ -191,8 +164,9 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
             Img(art, Modifier.fillMaxHeight().aspectRatio(1f).align(Alignment.Center))
         } else Img(v.thumb, Modifier.fillMaxSize())
         // DeArrow's frame laid over YouTube's picture: it shows once it has loaded, and not at all if it can't
-        DeArrowFrame(v, app)
-        HoverPreview(v, app, hovered)
+        val prefs by app.store.settings.state.collectAsState()
+        DeArrowFrame(v, app, hovered)
+        HoverPreview(v, app, hovered && !(prefs.dearrow && prefs.arrow.hover))
         if (watched) WatchedBadge(tv = LocalPlatform.current.tv, compact = rounded < 12)
         val label = v.badge()
         if (label.isNotEmpty()) {

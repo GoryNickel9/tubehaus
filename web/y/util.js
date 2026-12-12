@@ -60,7 +60,9 @@ export const IPHONE = /iPhone|iPod/.test(navigator.userAgent);
 // iPad (newer ones report themselves as a Mac with a touch screen): the device's own player too, see player.js load()
 export const IPAD = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
+import { defaults as daDefaults } from "./dearrow-policy.js";
 const DEFAULTS = {
+  ...daDefaults,
   lang: "auto",           // interface language: auto = the browser's
   look: "2",              // design: 2 = TubeHaus 2.0 (as in the apps), 1 = the Flow look before it
   smart: true,            // "this video at a glance" under a video
@@ -313,6 +315,7 @@ export function normVideo(v) {
     live: !!(v.liveNow || v.live),
     upcoming: !!(v.isUpcoming || v.upcoming),
     premiere: v.premiereTimestamp || 0,
+    experimentThumb: v.experimentThumb || "",
     authorThumb: v.authorThumb || pickThumb(v.authorThumbnails, 68),
     verified: !!v.authorVerified,
     short: !!v.short,

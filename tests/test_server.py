@@ -4704,6 +4704,32 @@ class MostReplayed(unittest.TestCase):
         self.assertEqual(len(ts.heat_cache.get("aaaaaaaaaaa")["heat"]), 100)
         self.assertAlmostEqual(self.expires_in("aaaaaaaaaaa"), ts.HEAT_TTL, delta=5)
 
+    def test_dearrow_preview_and_title(self):
+        from unittest.mock import patch
+        vid = "OFFxjNpN9aM"
+        for query in ({"v": vid}, {"v": "../", "kind": "title"}, {"v": vid, "kind": "url"}):
+            self.assertEqual(ts.dearrow_meta(query)[0], 400)
+        with patch.object(ts, "get", return_value=b'{"title":"Author title"}') as get:
+            self.assertEqual(ts.dearrow_meta({"v": vid, "kind": "title"}), (200, {"title": "Author title"}))
+            self.assertIn("youtube.com/oembed", get.call_args.args[0])
+        spec = "https://i.ytimg.com/sb/" + vid + "/storyboard3_L$L/$N.jpg?s=1|160#90#180#5#5#5000#M$M#rs"
+        data = {"storyboards": {"playerStoryboardSpecRenderer": {"spec": spec}}, "videoDetails": {"lengthSeconds": "900"}}
+        with patch.object(ts, "it_call", return_value=data):
+            status, body = ts.dearrow_meta({"v": vid, "kind": "frames"})
+            self.assertEqual(status, 200)
+            self.assertEqual(body["duration"], 900)
+            self.assertIn("storyboard3_L0/M$M.jpg", body["frames"][0]["templateUrl"])
+        with patch.object(ts, "it_call", side_effect=ts.EngError("unavailable", 502)):
+            self.assertEqual(ts.dearrow_meta({"v": vid, "kind": "frames"})[0], 502)
+
+    def test_dearrow_experiment_only_carries_a_safe_filename(self):
+        vid = "OFFxjNpN9aM"
+        def item(name):
+            return ts.eng_vitem(ts._video(vid, "title", image={"url": "https://i.ytimg.com/vi/" + vid + "/" + name + ".jpg?s=1"}))
+        self.assertEqual(item("hq720_custom_3")["experimentThumb"], "hq720_custom_3")
+        self.assertNotIn("experimentThumb", item("hqdefault"))
+        self.assertNotIn("experimentThumb", item("../hq720_custom_3"))
+
     def test_dearrow_thumb_checks_its_input(self):
         self.assertEqual(ts.dearrow_thumb({"v": "aaaaaaaaaaa", "t": "1;x"})[0], 400)
         self.assertEqual(ts.dearrow_thumb({"v": "a/b", "t": "1.5"})[0], 400)

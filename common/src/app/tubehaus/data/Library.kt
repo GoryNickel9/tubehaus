@@ -325,6 +325,7 @@ data class Settings(
     /** DeArrow: titles (and with [dearrowThumbs] thumbnails) people chose instead of clickbait */
     val dearrow: Boolean = true,
     val dearrowThumbs: Boolean = true,
+    val arrow: app.tubehaus.engine.ArrowOptions = app.tubehaus.engine.ArrowOptions(),
     /** your own AI for asking about a video (#314): an OpenAI-style chat address, its key and model; "" = off (engine/AiAssist.kt) */
     val aiUrl: String = "",
     val aiKey: String = "",

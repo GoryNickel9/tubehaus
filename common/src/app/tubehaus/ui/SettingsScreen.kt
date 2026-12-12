@@ -75,7 +75,7 @@ val UNDER_PARTS = listOf(
     "description" to "Description",
 )
 
-const val VERSION = "1.0.7"
+const val VERSION = "1.0.8"
 
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
@@ -770,13 +770,18 @@ private fun SettingsRows(
             }
         }
         r.group("integrations", tr("Titles and votes"))
-        // DeArrow: no clickbait; its thumbnails can be switched off on their own
-        r.row("integrations", "DeArrow clickbait " + tr("Titles and thumbnails people chose instead of clickbait (dearrow.ajay.app). Only 4 characters of a hash are sent, not the video")) {
-            Toggle("DeArrow", tr("Titles and thumbnails people chose instead of clickbait (dearrow.ajay.app). Only 4 characters of a hash are sent, not the video"), s.dearrow) { b -> set { it.copy(dearrow = b) } }
+        r.row("integrations", "DeArrow clickbait") {
+            Toggle("DeArrow", daText("Scegli titoli e miniature per i video.", "Choose video titles and thumbnails."), s.dearrow) { b -> set { it.copy(dearrow = b) } }
         }
-        r.row("integrations", tr("DeArrow thumbnails") + " DeArrow") {
-            Box(Modifier.padding(start = 24.dp).alpha(if (s.dearrow) 1f else 0.4f)) {
-                Toggle(tr("DeArrow thumbnails"), tr("A frame people picked, straight from DeArrow's server"), s.dearrowThumbs, enabled = s.dearrow) { b -> set { it.copy(dearrowThumbs = b) } }
+        if (s.dearrow) {
+            r.row("integrations", tr("DeArrow thumbnails") + " DeArrow") {
+                Toggle(tr("DeArrow thumbnails"), daText("Sostituisci miniature", "Replace thumbnails"), s.dearrowThumbs) { b -> set { it.copy(dearrowThumbs = b) } }
+            }
+            r.row("integrations", "DeArrow SponsorBlock Casual server " + daText("titoli miniature voti originali", "titles thumbnails votes originals")) {
+                ArrowSettings(s.arrow) { a ->
+                    if (a.original != s.arrow.original) app.arrowFlips.clear()
+                    set { it.copy(arrow = a) }
+                }
             }
         }
         r.row("integrations", tr("Show dislikes") + " Return YouTube Dislike") {

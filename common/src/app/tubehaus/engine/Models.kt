@@ -24,6 +24,8 @@ data class Video(
      * "For you"...), apart from the results for the words; "" for those
      */
     val section: String = "",
+    val upcoming: Boolean = false,
+    val experimentThumb: String = "",
 ) : Item {
     val thumb: String get() = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
     val thumbHigh: String get() = "https://i.ytimg.com/vi/$id/maxresdefault.jpg"

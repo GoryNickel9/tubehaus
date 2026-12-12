@@ -231,6 +231,7 @@ fun App(app: AppState) {
                     app.update?.let { UpdateDialog(app, it) }
                     if (app.chaptersOpen) ChaptersSheet(app) { app.chaptersOpen = false }
                     if (app.casting.picking) CastDialog(app)
+                    app.arrowVideo?.let { ArrowPanel(app, it) }
                     app.whatsNew?.let { WhatsNewDialog(app, it) }
                     // first thing on opening (after the first-run pages), then once a month
                     var kofi by remember { mutableStateOf(kofiDue(settings)) }

@@ -13,14 +13,14 @@ import kotlin.math.round
 /**
  * DeArrow (dearrow.ajay.app, by the people behind SponsorBlock): titles and thumbnails its users chose
  * instead of the clickbait ones. Like SponsorBlock, only the first 4 characters of the video ID's hash
- * are sent; DeArrow answers with every video under that prefix, so it never learns which one you look at.
+ * are sent for lookups. Remote images and explicitly confirmed votes include the full ID.
  */
 object DeArrow {
     /** what DeArrow's users settled on: a title ("" = keep YouTube's) and the second its thumbnail is cut at */
     data class Brand(val title: String, val timeSec: Double?)
 
     private const val TTL_MS = 15 * 60 * 1000L
-    private data class Result(val brand: Brand?, val expires: Long)
+    private data class Result(val data: JsonObject, val expires: Long)
     private val brands = Sys.concurrentMap<String, Result>()
     private val lock = Mutex()
     private val prefixes = HashMap<String, CompletableDeferred<JsonObject?>>()
@@ -28,26 +28,31 @@ object DeArrow {
     private val gate = Semaphore(4)
     private val ID = Regex("[\\w-]{11}")
 
-    /** what is already known about [id] (null: nothing to change, or not asked yet) */
-    private fun fresh(id: String) = brands[id]?.takeIf { it.expires > Sys.nowMs() }
+    private fun fresh(key: String) = brands[key]?.takeIf { it.expires > Sys.nowMs() }?.data
 
-    fun cached(id: String): Brand? = fresh(id)?.brand
+    fun cached(id: String, host: String) = fresh("$host/$id")
+    fun invalidate(id: String, host: String) { brands.remove("$host/$id") }
 
-    suspend fun brand(id: String): Brand? = lookup(id) { Net.get("https://sponsor.ajay.app/api/branding/$it") }
+    suspend fun brand(id: String): Brand? = pick(suggestions(id, ArrowOptions().host()))
 
-    internal suspend fun lookup(id: String, fetch: suspend (String) -> String): Brand? {
-        fresh(id)?.let { return it.brand }
+    internal suspend fun lookup(id: String, fetch: suspend (String) -> String): Brand? =
+        pick(suggestions(id, "test", fetch))
+
+    internal suspend fun suggestions(id: String, host: String, fetch: suspend (String) -> String = {
+        Net.get("$host/api/branding/$it")
+    }): JsonObject? {
+        val key = "$host/$id"
+        fresh(key)?.let { return it }
         if (!ID.matches(id)) return null
         val p = prefixOf(id)
-        // A disappearing card can cancel the request shared with a still-visible card.
-        val all = request(p, fetch) ?: run {
+        val all = request("$host/$p") { fetch(p) } ?: run {
             kotlinx.coroutines.delay(750)
-            request(p, fetch) ?: return null
+            request("$host/$p") { fetch(p) } ?: return null
         }
-        val b = pick(all[id])
-        // the iPad's map copies itself on each change: past a few thousand videos, ask again instead
-        if (brands.size < 4000) brands[id] = Result(b, Sys.nowMs() + TTL_MS)
-        return b
+        val data = all[id] as? JsonObject ?: JsonObject(emptyMap())
+        if (brands.size >= 4000) brands.clear()
+        brands[key] = Result(data, Sys.nowMs() + TTL_MS)
+        return data
     }
 
     private suspend fun request(p: String, fetch: suspend (String) -> String): JsonObject? {
@@ -79,9 +84,8 @@ object DeArrow {
     /** the first title and thumbnail people voted for (or that is locked), unless it is the original */
     fun pick(b: JsonElement?): Brand? {
         val o = b as? JsonObject ?: return null
-        fun ok(x: JsonElement) = x.at("locked").bool || (x.at("votes").long ?: -1) >= 0
-        val t = o["titles"].arr.firstOrNull(::ok)
-        val th = o["thumbnails"].arr.firstOrNull(::ok)
+        val t = o["titles"].arr.firstOrNull()?.takeIf(ArrowPolicy::trusted)
+        val th = o["thumbnails"].arr.firstOrNull()?.takeIf(ArrowPolicy::trusted)
         val title = if (t != null && !t.at("original").bool) clean(t.at("title").str ?: "") else ""
         val time = th?.takeIf { !it.at("original").bool }?.at("timestamp").str?.toDoubleOrNull()?.takeIf { it >= 0 }
         return if (title.isNotEmpty() || time != null) Brand(title, time) else null
@@ -91,8 +95,8 @@ object DeArrow {
     fun clean(s: String): String = Regex("(^|\\s)>(?=\\S)").replace(s) { it.groupValues[1] }.trim()
 
     /** the frame DeArrow's server cuts at [sec] seconds (a webp, 1280 wide) */
-    fun thumbUrl(id: String, sec: Double): String =
-        "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=$id&time=${round(sec * 1000) / 1000}"
+    fun thumbUrl(id: String, sec: Double, host: String = ArrowOptions().thumbServer): String =
+        "$host/api/v1/getThumbnail?videoID=$id&time=${round(sec * 1000) / 1000}"
 
     fun prefixOf(id: String): String = sha256(id.encodeToByteArray()).take(2).joinToString("") {
         (it.toInt() and 255).toString(16).padStart(2, '0')
