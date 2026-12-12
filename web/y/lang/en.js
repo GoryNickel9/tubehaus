@@ -63,7 +63,7 @@ export default {
  "손님의 구독과 기록은 그 브라우저에만 남아요": "A guest's subscriptions and history stay only in their browser",
  "설정 비밀번호": "Settings password",
  "서버 이름 (비우면 TubeHaus)": "Server name (empty: TubeHaus)",
- "로고 그림 주소 (비우면 집 모양)": "Logo picture address (empty: the house)",
+ "로고 그림 주소 (비우면 집 모양)": "Logo picture address (empty: default logo)",
  "새 기기 기본 설정 (비우면 없음)": "Defaults for new devices (empty: none)",
  "이 설정을 새 기기의 기본값으로": "Make these settings the default for new devices",
  "처음 여는 기기는 이 설정으로 시작해요": "Devices opening this server for the first time start with these settings",

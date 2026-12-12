@@ -1100,7 +1100,7 @@ export function settingsPage(page) {
       ${row($t("테마"), seg("theme", [["system", $t("기기 테마 사용"), "tune"], ["light", $t("밝은 테마"), "sun"], ["dark", $t("어두운 테마"), "dark"], ["spatial", $t("유리 테마"), "sparkle"], ["spatial-light", $t("밝은 유리 테마"), "sparkle"]]), "", "wide")}
       ${row($t("밝을 때"), seg("themeLight", [["light", $t("밝은 테마"), "sun"], ["spatial-light", $t("밝은 유리 테마"), "sparkle"]]), "", "wide sx-systh" + (S.theme === "system" ? "" : " off"))}
       ${row($t("어두울 때"), seg("themeDark", [["dark", $t("어두운 테마"), "dark"], ["spatial", $t("유리 테마"), "sparkle"]]), "", "wide sx-systh" + (S.theme === "system" ? "" : " off"))}
-      ${row($t("디자인"), seg("look", [["2", "TubeHaus 1.5", "sparkle"], ["1", $t("기본"), "tune"]]), $t("유리 테마에서는 기본 디자인이에요"), "wide")}
+      ${row($t("디자인"), seg("look", [["2", "Baldeddu TV", "sparkle"], ["1", $t("기본"), "tune"]]), $t("유리 테마에서는 기본 디자인이에요"), "wide")}
       ${tog("smart", $t("이 영상 한눈에"), $t("영상 아래에 자주 나오는 말과 중요한 순간 · 이 브라우저에서 자막으로 만들어요"))}
       ${tog("ambient", $t("앰비언트 모드"), $t("영상 색이 플레이어 뒤로 은은하게 번져요 (어두운 테마)"))}
       ${PUBLIC ? "" : tog("trTitles", $t("제목 번역"), $t("다른 글자로 쓰인 영상 제목을 내 언어로 보여줘요. 제목이 이 서버를 거쳐 번역기(구글)로 가요"))}
@@ -1158,7 +1158,7 @@ export function settingsPage(page) {
       </div><input type="file" class="simpfile" hidden multiple accept=".json,.csv,.opml,.xml,.db,.txt,.html">`],
     ["about", "info", $t("면책 조항"), `
       <p class="sx-about">${esc($t("TubeHaus는 개인이 만든 무료 오픈소스 소프트웨어이고, 유튜브나 구글과 관계가 없어요. 영상을 저장하거나 배포하지 않고, 어떤 보증도 하지 않아요. 내려받은 영상은 본인이 보는 용도로만 쓰세요. 공유하거나 다시 올리는 건 그렇게 한 사람의 책임이에요. 사는 곳의 법과 연결하는 서비스의 약관에 맞게 써 주세요."))}
-      <a href="https://github.com/biolend83/tubehaus#disclaimer" target="_blank" rel="noopener">${$t("전체 면책 조항 보기")}</a></p>`],
+      <a href="https://github.com/GoryNickel9/baldeddu-tv/tree/codex/homelab" target="_blank" rel="noopener">Baldeddu TV · AGPL-3.0</a> · <a href="https://github.com/biolend83/tubehaus#disclaimer" target="_blank" rel="noopener">${$t("전체 면책 조항 보기")} · TubeHaus</a></p>`],
   ];
   page.innerHTML = `<div class="settings sx">
     <aside class="sx-nav"><h2>${$t("설정")}</h2><nav>${sections.map(([id, ic, t]) => `<button data-go="${id}">${icon(ic)}<span>${t}</span></button>`).join("")}</nav></aside>

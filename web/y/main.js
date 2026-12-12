@@ -41,7 +41,7 @@ modeReady.then(() => {
     v.href = releaseUrl(SERVER_VERSION);
     v.target = "_blank";
     v.rel = "noopener";
-    v.textContent = "TubeHaus v" + SERVER_VERSION;
+    v.textContent = "Baldeddu TV v" + SERVER_VERSION;
     document.getElementById("guide")?.append(v);
   }
   if (!LINKS.length) return;

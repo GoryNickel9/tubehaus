@@ -35,7 +35,7 @@ def ytlib_export(fmt, d=None):
         from xml.sax.saxutils import quoteattr
         rows = "".join(f'\n      <outline text={quoteattr(s.get("name") or cid)} title={quoteattr(s.get("name") or cid)} type="rss" '
                        f'xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id={cid}"/>' for cid, s in d["subs"].items())
-        xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.1">\n  <head><title>TubeHaus subscriptions</title></head>\n'
+        xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.1">\n  <head><title>Baldeddu TV subscriptions</title></head>\n'
                '  <body>\n    <outline text="YouTube" title="YouTube">' + rows + '\n    </outline>\n  </body>\n</opml>\n')
         return f"subscriptions-{day}.opml", "text/x-opml; charset=utf-8", xml.encode()
     sh = {}

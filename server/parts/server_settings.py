@@ -31,7 +31,7 @@ def setup_init():
             fh.write(code + "\n")
     except OSError:
         pass
-    print("=" * 60 + "\n  TubeHaus setup code: %s\n  Open TubeHaus in a browser and type it to set the server up.\n" % code
+    print("=" * 60 + "\n  Baldeddu TV setup code: %s\n  Open Baldeddu TV in a browser and type it to set the server up.\n" % code
           + "=" * 60, flush=True)
 
 

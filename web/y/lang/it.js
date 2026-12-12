@@ -63,7 +63,7 @@ export default {
  "손님의 구독과 기록은 그 브라우저에만 남아요": "Iscrizioni e cronologia di un ospite restano solo nel suo browser",
  "설정 비밀번호": "Password delle impostazioni",
  "서버 이름 (비우면 TubeHaus)": "Nome del server (vuoto: TubeHaus)",
- "로고 그림 주소 (비우면 집 모양)": "Indirizzo dell'immagine del logo (vuoto: la casetta)",
+ "로고 그림 주소 (비우면 집 모양)": "Indirizzo dell'immagine del logo (vuoto: logo predefinito)",
  "새 기기 기본 설정 (비우면 없음)": "Impostazioni predefinite per i nuovi dispositivi (vuoto: nessuna)",
  "이 설정을 새 기기의 기본값으로": "Usa queste impostazioni come predefinite per i nuovi dispositivi",
  "처음 여는 기기는 이 설정으로 시작해요": "I dispositivi che aprono questo server per la prima volta partono con queste impostazioni",
