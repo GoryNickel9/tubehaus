@@ -14,7 +14,7 @@ object Lyrics {
     // only touched from the main thread (the lyrics view asks)
     private val cache = HashMap<String, Found>()
     private val missing = HashMap<String, Boolean>()
-    private val HEADERS = mapOf("User-Agent" to "TubeHaus (https://github.com/biolend83/tubehaus)")
+    private val HEADERS = mapOf("User-Agent" to "Baldeddu TV (https://github.com/GoryNickel9/baldeddu-tv)")
 
     /** null: none found (or no connection) */
     suspend fun find(s: Song): Found? {

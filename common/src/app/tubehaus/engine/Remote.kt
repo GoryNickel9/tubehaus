@@ -13,8 +13,8 @@ import kotlin.concurrent.Volatile
  * - the releases list: whether a newer version of this app is out.
  */
 object Remote {
-    private const val CLIENTS_URL = "https://raw.githubusercontent.com/biolend83/tubehaus/android-app/clients.json"
-    private const val RELEASES_URL = "https://api.github.com/repos/biolend83/tubehaus/releases?per_page=30"
+    private const val CLIENTS_URL = "https://raw.githubusercontent.com/GoryNickel9/baldeddu-tv/android-app/clients.json"
+    private const val RELEASES_URL = "https://api.github.com/repos/GoryNickel9/baldeddu-tv/releases?per_page=30"
     /** the daily engine check sends its CI token: without one GitHub allows 60 requests an hour per address,
      *  and WARP's shared addresses run out of them */
     var githubToken: String? = null
@@ -68,7 +68,7 @@ object Remote {
     suspend fun releaseNotes(tag: String = "app-v"): List<Notes>? {
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val list = runCatching { parse(text).arr }.getOrNull() ?: return null
-        return list.filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
+        return list.filter { !it.at("draft").bool && !it.at("prerelease").bool && it.at("tag_name").str?.startsWith(tag) == true }
             .map { Notes(it.at("tag_name").str!!.removePrefix(tag), whatsNew(it.at("body").str ?: "")) }
             .filter { it.lines.isNotEmpty() }
             .sortedByDescending { version(it.version) }
@@ -124,13 +124,13 @@ object Remote {
     suspend fun newerReleaseWhere(tag: String, current: String, pick: ((String) -> Boolean)?): Release? {
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val best = runCatching { parse(text).arr }.getOrNull().orEmpty()
-            .filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
+            .filter { !it.at("draft").bool && !it.at("prerelease").bool && it.at("tag_name").str?.startsWith(tag) == true }
             .maxByOrNull { version(it.at("tag_name").str!!.removePrefix(tag)) }
             ?: return null
         val v = best.at("tag_name").str!!.removePrefix(tag)
         if (version(v) <= version(current)) return null
         val file = pick?.let { p -> best.at("assets").arr.firstOrNull { it.at("name").str?.let(p) == true }?.at("browser_download_url").str }
-        return Release(v, best.at("html_url").str ?: "https://github.com/biolend83/tubehaus/releases", file, whatsNew(best.at("body").str ?: ""))
+        return Release(v, best.at("html_url").str ?: "https://github.com/GoryNickel9/baldeddu-tv/releases", file, whatsNew(best.at("body").str ?: ""))
     }
 
     /** "0.3.10" → comparable, so 0.3.10 sorts after 0.3.9 */

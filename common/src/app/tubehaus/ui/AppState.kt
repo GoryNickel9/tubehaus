@@ -170,13 +170,11 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
             // macOS: the Apple Silicon or the Intel build, whichever this Mac runs
             val mac = if (Sys.osArch() == "aarch64") "-mac-arm64.dmg" else "-mac-x64.dmg"
             val desktopFile = when { os.startsWith("Windows") -> ".msi"; os.startsWith("Mac") -> mac; else -> null }
-            // one release per version (app-v*) carries every platform's file
-            // Android: the APK signed with the same key as this one, or the system refuses it
-            // ("App not installed"): TubeHaus-release-*.apk for the release key, TubeHaus-*.apk otherwise
-            val pick: ((String) -> Boolean)? = when {
-                platform.name != "android" -> desktopFile?.let { f -> { n: String -> n.endsWith(f) } }
-                platform.releaseKey -> { n: String -> n.startsWith("TubeHaus-release-") && n.endsWith(".apk") }
-                else -> { n: String -> n.endsWith(".apk") && !n.startsWith("TubeHaus-release-") }
+            // An Android debug build cannot be updated in place by a signed release.
+            if (platform.name == "android" && !platform.releaseKey) return@launch
+            val pick: ((String) -> Boolean)? = when (platform.name) {
+                "android" -> { name: String -> name == "BaldedduTV.apk" }
+                else -> desktopFile?.let { f -> { n: String -> n.endsWith(f) } }
             }
             val r = Remote.newerReleaseWhere("app-v", VERSION, pick)
             if (r != null && (now || r.version != store.settings.value.skipVersion)) update = r
@@ -494,7 +492,7 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
         scope.launch {
             val r = snackbar.showSnackbar(tr("Enjoying TubeHaus? A star on GitHub helps others find it."), actionLabel = tr("Star"),
                 withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
-            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) platform.openExternal("https://github.com/biolend83/tubehaus")
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) platform.openExternal("https://github.com/GoryNickel9/baldeddu-tv")
         }
     }
 }

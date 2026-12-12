@@ -77,7 +77,7 @@ object Transfer {
                     val n = xml(s.name.ifEmpty { cid })
                     "\n      <outline text=\"$n\" title=\"$n\" type=\"rss\" xmlUrl=\"https://www.youtube.com/feeds/videos.xml?channel_id=$cid\"/>"
                 }
-                val x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"1.1\">\n  <head><title>TubeHaus subscriptions</title></head>\n" +
+                val x = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"1.1\">\n  <head><title>Baldeddu TV subscriptions</title></head>\n" +
                     "  <body>\n    <outline text=\"YouTube\" title=\"YouTube\">$rows\n    </outline>\n  </body>\n</opml>\n"
                 "subscriptions-$day.opml" to x.encodeToByteArray()
             }

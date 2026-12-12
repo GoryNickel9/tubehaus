@@ -59,7 +59,7 @@ class TubeApp : Application() {
             runCatching {
                 val dir = File(filesDir, "tubehaus").apply { mkdirs() }
                 File(dir, "crash.txt").writeText(
-                    "TubeHaus ${app.tubehaus.ui.VERSION} · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+                    "Baldeddu TV ${app.tubehaus.ui.VERSION} · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
                         "thread ${t.name}\n" + e.stackTraceToString().take(12_000),
                 )
             }
@@ -72,8 +72,8 @@ class TubeApp : Application() {
 
 val Context.tube: TubeApp get() = applicationContext as TubeApp
 
-/** the release key's certificate (TubeHaus-release-*.apk); TubeHaus-*.apk is signed with a debug key */
-private const val RELEASE_KEY_SHA256 = "2d827d6ab148e56e3b45d6b84ec6e7cf8e36a4c6bb90babbb994f2fb7dfea595"
+/** SHA-256 of the certificate used to sign BaldedduTV.apk. */
+private const val RELEASE_KEY_SHA256 = "fd6b41ef2cc91c0783e350d7aa4560395b504d777468f07c2de42336dee004bb"
 
 class AndroidPlatform(private val app: Application) : Platform {
     override val name = "android"
@@ -227,7 +227,7 @@ class AndroidPlatform(private val app: Application) : Platform {
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
             put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/TubeHaus")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Baldeddu TV")
         }
         val r = app.contentResolver
         val uri = r.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
@@ -308,7 +308,7 @@ class AndroidPlatform(private val app: Application) : Platform {
         Thread {
             val ok = runCatching {
                 val dir = File(app.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-                val apk = File(dir, "TubeHaus.apk")
+                val apk = File(dir, "BaldedduTV.apk")
                 Net.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
                     require(r.isSuccessful) { "HTTP ${r.code}" }
                     val body = r.body ?: error("empty")

@@ -18,7 +18,16 @@ val LANGS = listOf(
     "it" to "Italiano",
 )
 
+// Keep translation keys and upstream support links stable. Only localise the displayed brand.
 fun tr(s: String): String {
+    val text = translated(s)
+    if (s == "Support TubeHaus" || s.startsWith("TubeHaus is free, with no ads") ||
+        s.contains("Discord server") || s.startsWith("Everyone whose support")) return text
+    if ("TubeHaus" !in s) return text
+    return text.replace("TubeHaus", "Baldeddu TV").replace("튜브하우스", "Baldeddu TV")
+}
+
+private fun translated(s: String): String {
     textOverride(s, L.lang).let { if (it.isNotEmpty()) return it }
     return when (L.lang) {
         "ko" -> KO[s] ?: s

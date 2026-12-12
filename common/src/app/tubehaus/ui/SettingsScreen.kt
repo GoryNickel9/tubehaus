@@ -75,7 +75,7 @@ val UNDER_PARTS = listOf(
     "description" to "Description",
 )
 
-const val VERSION = "2.9.0"
+const val VERSION = "1.0.0"
 
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
@@ -378,7 +378,7 @@ private fun SettingsRows(
                 Seg(tr("When it's dark"), "${s.nightTheme}", listOf("2" to tr("Dark"), "3" to tr("Black (AMOLED)"))) { c -> set { it.copy(nightTheme = c.toInt()) } }
             }
             if (!app.platform.tv) r.row("display", tr("Design") + " look style layout cards") {
-                Seg(tr("Design"), "${when (s.look) { 0 -> 0; 4 -> 4; else -> 3 }}", listOf("3" to tr("TubeHaus 1.5"), "0" to tr("Classic"), "4" to "YouTube")) { c -> set { it.copy(look = c.toInt()) } }
+                Seg(tr("Design"), "${when (s.look) { 0 -> 0; 4 -> 4; else -> 3 }}", listOf("3" to "Baldeddu TV", "0" to tr("Classic"), "4" to "YouTube")) { c -> set { it.copy(look = c.toInt()) } }
             }
             if (!app.platform.tv) r.row("display", tr("Corners") + " round rounded square shape radius") {
                 val steps = listOf("0" to tr("Square"), "50" to tr("Less round"), "100" to tr("Normal"), "150" to tr("Rounder"), "200" to tr("Round"))
@@ -938,24 +938,29 @@ private fun SettingsRows(
                 val log = Diag.text()
                 if (log.isEmpty()) app.toast(tr("No errors so far"))
                 else {
-                    clip.setText(androidx.compose.ui.text.AnnotatedString("TubeHaus $VERSION · ${app.platform.name}\n$log"))
+                    clip.setText(androidx.compose.ui.text.AnnotatedString("Baldeddu TV $VERSION · ${app.platform.name}\n$log"))
                     app.toast(tr("Copied"))
                 }
             }
         }
         r.row("about", tr("What's new") + " changelog") { SItem(tr("What's new"), tr("What changed in the last versions")) { app.showWhatsNew() } }
-        r.row("about", "TubeHaus version") {
-            SItem("TubeHaus $VERSION",
+        r.row("about", "Baldeddu TV version") {
+            SItem("Baldeddu TV $VERSION",
                 if (RecSync.on(s)) tr("It talks to YouTube directly, with no tracking. Your library and recommendations are shared only with your own TubeHaus server, and Home is still worked out on this device.")
                 else tr("Everything happens on this device: it talks to YouTube directly, with no TubeHaus server, no account and no tracking. Your library and recommendations never leave it.")) {
-                app.platform.openExternal("https://github.com/biolend83/tubehaus/tree/android-app")
+                app.platform.openExternal("https://github.com/GoryNickel9/baldeddu-tv/tree/android-app")
             }
         }
-        r.row("about", tr("Source code and updates") + " github") { SItem(tr("Source code and updates"), "github.com/biolend83/tubehaus") { app.platform.openExternal("https://github.com/biolend83/tubehaus/releases") } }
+        r.row("about", "TubeHaus · AGPL-3.0") {
+            SItem("TubeHaus · AGPL-3.0", "Baldeddu TV $VERSION · TubeHaus 2.9.0") {
+                app.platform.openExternal("https://github.com/GoryNickel9/baldeddu-tv/blob/android-app/LICENSE")
+            }
+        }
+        r.row("about", tr("Source code and updates") + " github") { SItem(tr("Source code and updates"), "github.com/GoryNickel9/baldeddu-tv") { app.platform.openExternal("https://github.com/GoryNickel9/baldeddu-tv/releases") } }
         r.row("about", tr("Support on Ko-fi") + " donate support kofi") { SItem(tr("Support on Ko-fi"), tr("Supporters get new versions to try first and a monthly note on what's coming")) { app.platform.openExternal(KOFI_URL) } }
         r.row("about", tr("Thank you, supporters") + " supporters credits thanks donors") { SItem(tr("Thank you, supporters"), tr("Everyone whose support keeps TubeHaus going")) { app.platform.openExternal(SUPPORTERS_URL) } }
         r.row("about", "Discord" + " community chat help") { SItem("Discord", tr("Help, bug reports, ideas and news")) { app.platform.openExternal(DISCORD) } }
-        r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("TubeHaus is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { app.platform.openExternal("https://github.com/biolend83/tubehaus#disclaimer") } }
+        r.row("about", tr("Disclaimer")) { SItem(tr("Disclaimer"), tr("TubeHaus is independent, free, open-source software, not affiliated with YouTube or Google. It doesn't host any videos and comes with no warranty. Downloaded videos are for your own viewing: sharing or re-uploading them is your own responsibility. Use it in line with your local laws and the terms of the services it connects to.")) { app.platform.openExternal("https://github.com/GoryNickel9/baldeddu-tv#disclaimer") } }
         if (q.isNotEmpty() && r.count == 0) item { Empty(tr("No setting matches \"{q}\"").replace("{q}", q)) }
     }
     when (dialog) {

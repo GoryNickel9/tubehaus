@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the house mark as a white silhouette for the status bar -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <group android:scaleX="0.0543" android:scaleY="0.0543" android:translateX="-1.9" android:translateY="-1.85">
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-            android:pathData="M72,244 L256,82 L440,244 L398,244 L398,428 L114,428 L114,244 Z M204,428 L204,312 A52,52 0 0 1 308,312 L308,428 Z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M226,286 L284,312 L226,338 Z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
+    <group android:scaleX="1.25" android:scaleY="1.25" android:translateX="-12.5" android:translateY="-12.5">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M28 17 Q22 17 22 23 L22 77 Q22 83 28 83 L58 83 C74 83 82 75 82 63 Q82 51 71 46 Q78 41 78 33 C78 23 70 17 58 17 Z M42 35 Q38 33 38 38 L38 62 Q38 67 42 65 L64 52 Q67 50 64 48 Z" />
     </group>
 </vector>

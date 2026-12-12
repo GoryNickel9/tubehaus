@@ -166,7 +166,7 @@ class ServerCast(private val app: AppState) {
                 val id = s.at("id").str ?: return@mapNotNull null
                 // only the screens that can be driven from here (the apps: "remote"); an older server doesn't say it
                 if (id == me || !s.at("remote").bool) null
-                else ServerScreen(id, s.at("name").str ?: "TubeHaus", s.at("tv").bool, s.at("mine").bool)
+                else ServerScreen(id, s.at("name").str ?: "Baldeddu TV", s.at("tv").bool, s.at("mine").bool)
             }.sortedWith(compareByDescending<ServerScreen> { it.mine }.thenByDescending { it.tv })
         } catch (e: CancellationException) {
             throw e
@@ -336,6 +336,6 @@ class ServerLink(private val app: AppState, private val screen: ServerScreen) : 
     override fun View(modifier: Modifier) = CastingView(device, modifier)
 
     companion object {
-        fun deviceOf(s: ServerScreen) = CastDevice(s.id, s.name, if (s.mine) "TubeHaus" else tr("Another account"), "", 0)
+        fun deviceOf(s: ServerScreen) = CastDevice(s.id, s.name, if (s.mine) "Baldeddu TV" else tr("Another account"), "", 0)
     }
 }

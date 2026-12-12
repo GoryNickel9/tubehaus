@@ -436,7 +436,7 @@ private fun YouPage(app: AppState, lib: app.tubehaus.data.Library, downloads: St
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Red, Teal))), contentAlignment = Alignment.Center) {
-                    Text((profile.ifEmpty { "TubeHaus" }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
+                    Text((profile.ifEmpty { "Baldeddu TV" }).take(1).uppercase(), color = androidx.compose.ui.graphics.Color.White,
                         fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {

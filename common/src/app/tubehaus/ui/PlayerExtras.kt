@@ -118,7 +118,7 @@ internal fun wheelSpeedStep(from: Float, dir: Int): Float = (kotlin.math.round(f
 
 /** the video's picture saved with the pictures and copied (the Screenshot button, the video's right-click menu) */
 internal suspend fun takeScreenshot(app: AppState) {
-    val title = (app.playback.video?.title ?: "TubeHaus").replace(Regex("""[\\/:*?"<>|]"""), "").trim().take(60).ifEmpty { "TubeHaus" }
+    val title = (app.playback.video?.title ?: "Baldeddu TV").replace(Regex("""[\\/:*?"<>|]"""), "").trim().take(60).ifEmpty { "Baldeddu TV" }
     // the local date and time; common code has no date formatter (Kotlin/Native)
     val sec = Sys.nowMs() / 1000
     val at = Sys.today() + " " + listOf(Sys.hour().toLong(), sec % 3600 / 60, sec % 60).joinToString(".") { it.toString().padStart(2, '0') }

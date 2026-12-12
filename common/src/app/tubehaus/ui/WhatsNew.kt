@@ -46,14 +46,14 @@ fun WhatsNewDialog(app: AppState, notes: List<Remote.Notes>) {
                 items(notes, key = { it.version }) { n ->
                     // focusable: a TV remote moves through the versions, and the list scrolls with it
                     Column(Modifier.fillMaxWidth().focusable().padding(bottom = 16.dp)) {
-                        NoteLines(n.lines, head = "TubeHaus ${n.version}")
+                        NoteLines(n.lines, head = "Baldeddu TV ${n.version}")
                     }
                 }
             }
         },
         confirmButton = { TextButton(modifier = Modifier.focusRequester(first), onClick = { app.whatsNew = null }) { Text(tr("Close")) } },
         dismissButton = {
-            TextButton(onClick = { app.platform.openExternal("https://github.com/biolend83/tubehaus/releases"); app.whatsNew = null }) { Text(tr("All releases")) }
+            TextButton(onClick = { app.platform.openExternal("https://github.com/GoryNickel9/baldeddu-tv/releases"); app.whatsNew = null }) { Text(tr("All releases")) }
         },
     )
 }

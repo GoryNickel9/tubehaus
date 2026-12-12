@@ -48,22 +48,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The TubeHaus mark (web/y/icon.svg): a teal house with an arched door and a play triangle in it */
+/** Baldeddu TV mark, shared with the launcher and the web app. */
 @Composable
 fun HouseMark(modifier: Modifier = Modifier) {
-    val house = remember { PathParser().parsePathString("M72 244 256 82l184 162h-42v184H114V244z").toPath() }
-    val door = remember { PathParser().parsePathString("M204 428V312a52 52 0 0 1 104 0v116z").toPath() }
-    val play = remember { PathParser().parsePathString("m226 286 58 26-58 26z").toPath() }
+    val body = remember { PathParser().parsePathString("M28 17 Q22 17 22 23 L22 77 Q22 83 28 83 L58 83 C74 83 82 75 82 63 Q82 51 71 46 Q78 41 78 33 C78 23 70 17 58 17 Z").toPath() }
+    val fold = remember { PathParser().parsePathString("M22 30 L22 23 Q22 17 28 17 L58 17 C70 17 78 23 78 33 Q78 41 71 46 L22 74 Z").toPath() }
+    val play = remember { PathParser().parsePathString("M42 35 Q38 33 38 38 L38 62 Q38 67 42 65 L64 52 Q67 50 64 48 Z").toPath() }
     Canvas(modifier) {
-        // the house spans x 72..440, y 82..428 of the 512 grid
-        val s = minOf(size.width / 368f, size.height / 346f)
+        val s = minOf(size.width / 60f, size.height / 66f)
         withTransform({
-            translate((size.width - 368f * s) / 2f, (size.height - 346f * s) / 2f)
+            translate((size.width - 60f * s) / 2f, (size.height - 66f * s) / 2f)
             scale(s, s, pivot = Offset.Zero)
-            translate(-72f, -82f)
+            translate(-22f, -17f)
         }) {
-            drawPath(house, Color(0xFF2DD4BF))
-            drawPath(door, Color(0xFF14283F))
+            drawPath(body, Color(0xFF7956FF))
+            drawPath(fold, Color(0xFFFF5268))
             drawPath(play, Color.White)
         }
     }
@@ -81,7 +80,7 @@ private var introDone = false
 internal fun OpeningIntro(app: AppState) {
     // Settings → Display → Opening animation, off: the page at once (it is ready under the animation anyway)
     if (introDone || app.store.settings.value.noIntro) return
-    val word = "TubeHaus"
+    val word = "Baldeddu TV"
     val mark = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
     val letters = remember { List(word.length) { Animatable(0f) } }
@@ -110,7 +109,7 @@ internal fun OpeningIntro(app: AppState) {
     }
     if (gone) return
     val c = MaterialTheme.colorScheme
-    val accent = Color(0xFF2FD3B8)
+    val accent = Color(0xFF7956FF)
     Box(
         Modifier.fillMaxSize().graphicsLayer { alpha = (1f - zoom.value * 1.25f).coerceIn(0f, 1f) }.background(c.background)
             // nothing under it takes a tap while it shows
@@ -139,7 +138,7 @@ internal fun OpeningIntro(app: AppState) {
                         alpha = a.value.coerceIn(0f, 1f)
                         // each letter slides out from the house's side
                         translationX = -(i + 1) * 18.dp.toPx() * (1f - a.value)
-                    }, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-1.4).sp, color = c.onBackground)
+                    }, fontWeight = FontWeight.ExtraBold, fontSize = 31.sp, letterSpacing = (-1.4).sp, color = c.onBackground)
                 }
             }
         }
@@ -151,12 +150,12 @@ fun Logo(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // the computer: the house on its dark rounded square, as the app's icon in the taskbar and on the .exe
         val p = LocalPlatform.current
-        if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(Round(6.5.dp)).background(Color(0xFF14283F)), contentAlignment = Alignment.Center) {
+        if (!p.touch && !p.tv) Box(Modifier.size(28.dp).clip(Round(6.5.dp)).background(Color(0xFF12112A)), contentAlignment = Alignment.Center) {
             HouseMark(Modifier.fillMaxSize().padding(4.dp))
         }
         else HouseMark(Modifier.size(width = 26.dp, height = 22.dp))
         Spacer(Modifier.width(6.dp))
-        Text("TubeHaus", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, letterSpacing = (-0.6).sp)
+        Text("Baldeddu TV", maxLines = 1, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, letterSpacing = (-0.6).sp)
     }
 }
 

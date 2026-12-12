@@ -107,7 +107,7 @@ object UploadAlerts {
         val tap = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (one != null) one.author.ifEmpty { "TubeHaus" } else tr("{n} new videos").replace("{n}", "${fresh.size}"))
+            .setContentTitle(if (one != null) one.author.ifEmpty { "Baldeddu TV" } else tr("{n} new videos").replace("{n}", "${fresh.size}"))
             .setContentText(one?.title ?: fresh.take(3).joinToString(" · ") { it.author })
             .setStyle(if (one == null) NotificationCompat.BigTextStyle().bigText(fresh.take(5).joinToString("\n") { it.author + ": " + it.title }) else null)
             .setContentIntent(tap)

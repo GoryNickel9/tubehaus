@@ -310,7 +310,7 @@ class CarLibrary(private val ctx: Context) : MediaLibrarySession.Callback {
             putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
             putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
         }
-        return Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "TubeHaus"), LibraryParams.Builder().setExtras(extras).build()))
+        return Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, "Baldeddu TV"), LibraryParams.Builder().setExtras(extras).build()))
     }
 
     override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> {
