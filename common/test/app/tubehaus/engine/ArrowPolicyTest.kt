@@ -32,6 +32,20 @@ class ArrowPolicyTest {
         assertEquals("THE iPhone", ArrowPolicy.resolve(video, data, opt.copy(formatCustom = false)).title)
     }
 
+    @Test fun hdFrameUsesOnlyConnectedServerAndStableMilliseconds() {
+        val host = "https://example.org/base/"
+        val path = "https://example.org/base/api/p/yt/daframe?v=OFFxjNpN9aM&t="
+        assertEquals(path + "155.170", DeArrow.frameUrl(host, video.id, 155.170391))
+        assertEquals(path + "0.001", DeArrow.frameUrl(host, video.id, 0.001))
+        assertEquals(path + "0.000", DeArrow.frameUrl(host, video.id, 0.0))
+        assertNull(DeArrow.frameUrl(null, video.id, 0.0))
+        assertNull(DeArrow.frameUrl(host, "../?bad=id", 0.0))
+        for (t in listOf(-1.0, Double.NaN, Double.POSITIVE_INFINITY, 1_000_000.0)) {
+            assertNull(DeArrow.frameUrl(host, video.id, t))
+        }
+        assertEquals("original", ArrowPolicy.resolve(video.copy(lengthSec = 0), null, opt).kind)
+    }
+
     @Test fun prefersServerTimeAndLocalVotes() {
         val data = parse("""{"thumbnails":[{"timestamp":2,"votes":-1}],"randomTime":0.32,"videoDuration":100}""").jsonObject
         assertEquals(32.0, ArrowPolicy.resolve(video, data, opt).time!!, 0.0)

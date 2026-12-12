@@ -365,4 +365,7 @@ class AndroidPlatform(private val app: Application) : Platform {
 
     override fun metered(): Boolean =
         (app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+
+    override suspend fun localThumbnail(id: String, seconds: Double) =
+        if (metered()) null else LocalThumbnail.get(id, seconds)
 }

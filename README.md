@@ -30,7 +30,9 @@ Se la comunità non ha scelto un titolo, l’app normalizza il testo di YouTube.
 
 Se il servizio miniature di DeArrow non risponde, il server di Baldeddu TV cerca un flusso H.264 da 1280 × 720, legge l’indice MP4 e scarica solo il segmento necessario. FFmpeg estrae il fotogramma richiesto. Se manca il formato adatto, il server è occupato o l’estrazione fallisce, resta la miniatura originale. Il server esegue al massimo due estrazioni alla volta e conserva fino a 1024 JPEG in `dearrow-frames.sqlite3` nella cartella dati. Riutilizza ogni fotogramma per sette giorni.
 
-La ricerca delle proposte invia al server dati i primi quattro caratteri dell’hash dell’ID del video. La generazione remota delle miniature comunica al servizio l’ID completo e l’istante scelto. Per escludere il servizio esterno seleziona **Solo locale**. Sul web l’estrazione avviene sul server che ospita Baldeddu TV. I due indirizzi HTTPS hanno comandi **Salva** e **Reimposta** separati. Sul web, il server dati personalizzato deve consentire le richieste dal dominio dell’app tramite CORS.
+La ricerca delle proposte invia al server dati i primi quattro caratteri dell’hash dell’ID del video. La generazione remota delle miniature comunica al servizio l’ID completo e l’istante scelto. I due indirizzi HTTPS hanno comandi **Salva** e **Reimposta** separati. Sul web, il server dati personalizzato deve consentire le richieste dal dominio dell’app tramite CORS.
+
+Su Android, quando DeArrow è occupato, l’app chiede il fotogramma al server collegato nelle impostazioni. Se il server manca o non supporta l’estrazione, conserva la miniatura originale. Per escludere il servizio esterno seleziona **Solo locale**. Sul web l’estrazione avviene sul server che ospita Baldeddu TV. Android la esegue sul dispositivo solo su reti che il sistema indica come non a consumo, con un limite di 8 MiB di dati video per fotogramma. In caso di errore mantiene l’originale.
 
 ## Android
 

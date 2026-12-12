@@ -36,6 +36,8 @@ interface Platform {
     val player: VideoPlayer
     /** a picture request whose pixels code can read (Android draws to the GPU by default, which software canvases refuse) */
     fun readableImage(b: coil3.request.ImageRequest.Builder): coil3.request.ImageRequest.Builder = b
+    /** Device-only DeArrow mode. Never send the video ID to a thumbnail service. */
+    suspend fun localThumbnail(id: String, seconds: Double): androidx.compose.ui.graphics.ImageBitmap? = null
     /** Google Cast: the TVs on this Wi-Fi to send videos to (Android, the desktop); null where there is none */
     val caster: Caster? get() = null
     /** the other TubeHaus apps on this Wi-Fi (ui/Nearby.kt); null where there is none */

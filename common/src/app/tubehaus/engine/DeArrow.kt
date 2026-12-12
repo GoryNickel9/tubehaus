@@ -98,6 +98,14 @@ object DeArrow {
     fun thumbUrl(id: String, sec: Double, host: String = ArrowOptions().thumbServer): String =
         "$host/api/v1/getThumbnail?videoID=$id&time=${round(sec * 1000) / 1000}"
 
+    /** Same millisecond key as the browser. The base is the normalized, connected server only. */
+    internal fun frameUrl(base: String?, id: String, sec: Double): String? {
+        if (base.isNullOrBlank() || !ID.matches(id) || !sec.isFinite() || sec < 0 || sec >= 1_000_000) return null
+        val ms = kotlin.math.floor(sec * 1000 + 0.5).toLong()
+        if (ms >= 1_000_000_000) return null
+        return "${base.trimEnd('/')}/api/p/yt/daframe?v=$id&t=${ms / 1000}.${(ms % 1000).toString().padStart(3, '0')}"
+    }
+
     fun prefixOf(id: String): String = sha256(id.encodeToByteArray()).take(2).joinToString("") {
         (it.toInt() and 255).toString(16).padStart(2, '0')
     }

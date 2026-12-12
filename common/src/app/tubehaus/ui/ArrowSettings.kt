@@ -96,7 +96,10 @@ internal fun ArrowSettings(a: ArrowOptions, set: (ArrowOptions) -> Unit) {
             "lists" to daText("Tranne le pagine video", "Except watch pages"),
             "off" to daText("Solo locale", "Local only"),
         )) { pick -> set(a.copy(service = pick)) }
-        ArrowHint(daText("Il servizio riceve l’ID del video. In locale si usano le anteprime YouTube, meno precise.", "The service receives the video ID. Local rendering uses less precise YouTube previews."))
+        ArrowHint(daText(
+            "Se DeArrow non risponde, il server collegato riceve l’ID e cerca un fotogramma a 720p. Altrimenti resta l’originale. In modalità locale Android estrae il fotogramma solo su reti a consumo illimitato.",
+            "If DeArrow is unavailable, the connected server receives the ID and tries to extract a 720p frame. Otherwise the original remains. In local mode Android extracts frames only on unmetered networks."
+        ))
         Toggle(daText("Modalità Casual", "Casual mode"), daText("Mantieni i titoli originali che la comunità ha apprezzato.", "Keep original titles endorsed by the community."), a.casual) { set(a.copy(casual = it)) }
         if (a.casual) {
             ArrowHint(daText("Voti minimi per categoria", "Minimum votes per category"))

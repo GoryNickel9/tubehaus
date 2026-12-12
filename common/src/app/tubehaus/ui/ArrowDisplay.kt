@@ -1,5 +1,6 @@
 package app.tubehaus.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,10 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.graphicsLayer
-import coil3.size.Size
-import coil3.request.ImageRequest
-import coil3.compose.LocalPlatformContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,12 +20,13 @@ import app.tubehaus.engine.*
 import app.tubehaus.rec.Lengths
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-private val boards = Sys.concurrentMap<String, Storyboard>()
-private val previewGate = Semaphore(2)
+private val hdFrameGate = Semaphore(2)
+private val deviceFrameGate = Semaphore(1)
 private val titleGate = Semaphore(3)
 private val uploadedTitles = Sys.concurrentMap<String, String>()
 
@@ -122,11 +120,14 @@ internal fun BoxScope.DeArrowFrame(v: Video, app: AppState, hovered: Boolean = f
                 val host = ArrowPolicy.server(a.thumbServer) ?: ArrowOptions().thumbServer
                 val remote = a.remote(app.current is Screen.Watch || app.playback.video?.id == v.id)
                 val url = DeArrow.thumbUrl(v.id, d.time, host)
-                key(url, remote) {
+                key(url, remote, s.server, s.serverUser, s.serverToken) {
                     var failed by remember { mutableStateOf(!remote) }
                     if (!failed) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                         colorFilter = filter, onError = { failed = true })
-                    else LocalPreview(v, d, filter)
+                    else if (remote) {
+                        val base = app.sync.endpoint()?.first
+                        DeArrow.frameUrl(base, v.id, d.time)?.let { ServerFrame(it, filter) }
+                    } else DeviceFrame(app, v.id, d.time, filter)
                 }
             }
         }
@@ -140,42 +141,28 @@ internal fun BoxScope.DeArrowFrame(v: Video, app: AppState, hovered: Boolean = f
 }
 
 @Composable
-private fun LocalPreview(v: Video, d: ArrowPolicy.Display, filter: ColorFilter?) {
-    val sec = d.time ?: return
-    if (d.kind == "random") {
-        val pos = 1 + (3 * sec / d.duration).toInt().coerceIn(0, 2)
-        AsyncImage("https://i.ytimg.com/vi/${v.id}/hq$pos.jpg", null, Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop, colorFilter = filter)
-    }
-    var board by remember(v.id) { mutableStateOf(boards[v.id]) }
-    LaunchedEffect(v.id) {
-        if (board != null) return@LaunchedEffect
-        delay(400) // ignore cards scrolling past
-        try {
-            board = previewGate.withPermit {
-                val data = InnerTube.call("player", mapOf("videoId" to v.id, "contentCheckOk" to true, "racyCheckOk" to true), Clients.VISIONOS)
-                Storyboard.parse(data.at("storyboards.playerStoryboardSpecRenderer.spec").str)?.also {
-                    if (boards.size >= 300) boards.clear()
-                    boards[v.id] = it
-                }
-            }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { /* keep the still */ }
-    }
-    val b = board ?: return
-    if (b.cols !in 1..20 || b.rows !in 1..20) return
-    val frame = b.frame((sec * 1000).toLong(), (d.duration.toLong().takeIf { it > 0 } ?: v.lengthSec.toLong()) * 1000)
-    if (!frame.url.startsWith("https://i.ytimg.com/sb/${v.id}/")) return
-    Box(Modifier.fillMaxSize().clip(Round(0.dp))) {
-        val context = LocalPlatformContext.current
-        val request = remember(frame.url, context) {
-            ImageRequest.Builder(context).data(frame.url).size(Size.ORIGINAL).build()
+private fun ServerFrame(url: String, filter: ColorFilter?) {
+    // Coil uses Net.client, which adds the connected server's login only for its own URLs.
+    // The underlying YouTube thumbnail stays visible while waiting, including on HTTP errors.
+    var started by remember(url) { mutableStateOf(false) }
+    val complete = remember(url) { CompletableDeferred<Unit>() }
+    LaunchedEffect(url) {
+        delay(350)
+        hdFrameGate.withPermit {
+            started = true
+            complete.await()
         }
-        AsyncImage(request, null, Modifier.fillMaxSize().graphicsLayer {
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-            scaleX = b.cols.toFloat()
-            scaleY = b.rows.toFloat()
-            translationX = -frame.col * size.width
-            translationY = -frame.row * size.height
-        }, contentScale = ContentScale.FillBounds, colorFilter = filter)
     }
+    if (started) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        colorFilter = filter, onSuccess = { complete.complete(Unit) }, onError = { complete.complete(Unit) })
+}
+
+@Composable
+private fun DeviceFrame(app: AppState, id: String, seconds: Double, filter: ColorFilter?) {
+    var frame by remember(id, seconds) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(id, seconds) {
+        delay(500)
+        frame = deviceFrameGate.withPermit { app.platform.localThumbnail(id, seconds) }
+    }
+    frame?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter) }
 }

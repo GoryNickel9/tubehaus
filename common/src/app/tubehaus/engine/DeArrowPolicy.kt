@@ -129,7 +129,7 @@ object ArrowPolicy {
         if (v.live || v.upcoming) return if (opt.avatar && opt.fallback != "original") base.copy(kind = "avatar") else base
         if (opt.fallback != "random") return base.copy(kind = opt.fallback)
         val duration = data.at("videoDuration").str?.toDoubleOrNull()?.takeIf { it > 0 } ?: v.lengthSec.toDouble()
-        if (duration <= 0 || duration >= 1000000) return base.copy(kind = "middle")
+        if (duration <= 0 || duration >= 1000000) return base
         val f = data.at("randomTime").str?.toDoubleOrNull()?.takeIf { it >= 0 && it < 1 } ?: fraction(v.id)
         return base.copy(kind = "random", time = f * duration, duration = duration)
     }
