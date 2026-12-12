@@ -193,6 +193,8 @@ def ytlib_get():
         with sh_lock:
             s = _sh_load()
         out["rec"] = {"learn": bool(s["learn"]), "home": bool(s["home"])}
+        if FORMAT_KEY in s:
+            out["rec"]["separateProfiles"] = True
     return out
 
 

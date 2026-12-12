@@ -1,3 +1,5 @@
+import { observeHome, mountProfiles, mountPersonal } from "./personal.js";
+import { mountHomeMix } from "./home-mix.js";
 // List pages: home, search, channel, playlist, subscriptions, history, you, trending, settings
 import { $, $$, el, esc, icon, api, lib, settings, local, toast, incognito, fmtTime, fmtViews, ago, thumb, normVideo, pickThumb, localUrl, safeHtml, linkify, dropCache, PUBLIC, GUEST, localLibrary, IPHONE, IPAD, siteName, KEEP, kept, modeReady, SERVER_SETTINGS, SERVER_VERSION, releaseUrl } from "./util.js";
 import { state, card, metaLine, chAvatar, channelCard, playlistCard, norm, remember, known, fillProgress, clearWatchedCache, infinite, avatar, subBtn, isSub, navigate, popup, mi, videoMenu, dialog, loadLib, setList, pageCleanup, renderGuideSubs, blockChannel, confirmDialog, refresh } from "./core.js";
@@ -91,6 +93,9 @@ export async function home(page, m, alive) {
   let i = 0;
   const step = () => { const part = pool.slice(i, i + 24); i += 24; append(box, part, "grid", ""); return i < pool.length; };
   step();
+  if (chip === "all" && !PUBLIC && state.lib.rec?.learn && state.lib.rec?.home) {
+    observeHome(box, pool, { lib, incognito, cleanup: pageCleanup });
+  }
   infinite(box, async () => (i < pool.length ? step() : more ? more() : false));
   if (chip === "all" && !settings.calm && !settings.hideShorts && settings.homeShorts !== false) later.push(shortsShelf($(".shorts-shelf", page)));
   return { settled: Promise.allSettled(later) };   // for refresh(): the parts that fill in after this
@@ -150,8 +155,11 @@ async function homeMix() {
   if (!PUBLIC && state.lib.rec?.learn && state.lib.rec?.home) {
     const r = await withTimeout(lib(`home?n=120&region=${REGION}&hl=${LANG}&rel=${wantRel ? 1 : 0}&trend=${wantTrend ? 1 : 0}`,
       { quiet: true, ttl: 120000 }), 2500);
-    if (serverHomeUsable(r)) {
-      let items = remember(r.items.map((x) => normVideo({ ...x, authorThumb: state.lib.subs[x.authorId]?.thumb })));
+    if (serverHomeUsable(r) || (r?.mixActive && Array.isArray(r.items))) {
+      let items = remember(r.items.map((x) => ({
+        ...normVideo({ ...x, authorThumb: state.lib.subs[x.authorId]?.thumb }),
+        recReason: x.recReason, mixSource: x.mixSource
+      })));
       if (S.homeMusic === false) {
         const f = await withTimeout(lib("feed", { ttl: 120000 }), 2500);   // most often in the cache already
         items = homeMusicFilter(items, f?.items && feedNorm(f.items.filter((x) => !x.short)));
@@ -208,9 +216,14 @@ async function shortsShelf(box) {
   try {
     const f = await lib("feed", { ttl: 120000 });
     let list = [];
-    try { list = norm((await lib(`shorts/next?n=12&region=${REGION}`, { quiet: true })).items).map((v) => ({ ...v, short: true })); } catch { }
-    if (list.length < 6) list = [...new Map(list.concat(feedNorm(f.items.filter((x) => x.short))).map((v) => [v.id, v])).values()].slice(0, 12);
-    if (list.length < 6) {
+    let tailored = false;
+    try {
+      const r = await lib(`shorts/next?n=12&region=${REGION}`, { quiet: true });
+      tailored = !!r.personal;
+      list = remember(r.items.map((x) => ({ ...normVideo(x), short: true, recReason: x.recReason, mixSource: x.mixSource })));
+    } catch { }
+    if (!tailored && list.length < 6) list = [...new Map(list.concat(feedNorm(f.items.filter((x) => x.short))).map((v) => [v.id, v])).values()].slice(0, 12);
+    if (!tailored && list.length < 6) {
       const s = norm(await api(`/api/v1/search?q=%23shorts&type=video&duration=short&region=${REGION}&sort=views&date=week`, { ttl: 600000 }));
       list = list.concat(s.map((v) => ({ ...v, short: true }))).slice(0, 12);
       remember(list);
@@ -941,7 +954,28 @@ function recSettings(page) {
       home.checked = !!state.lib.rec.home;
       home.disabled = !learn.checked;
     };
+    const clearRecCache = () => {
+      for (const key of ["/yt/home", "/yt/shorts", "/yt/rec"]) dropCache(key);
+    };
+    const refresh = (data) => {
+      state.lib.rec.separateProfiles = !!data.separateProfiles;
+      const options = {
+        lang: LANG, notify: toast, escape: esc, refresh,
+        confirm: (msg) => confirmDialog(msg, LANG.startsWith("it") ? "Conferma" : "Confirm"),
+        save: async (body) => {
+          const saved = await lib("rec", { method: "POST", body });
+          clearRecCache();
+          return saved;
+        }
+      };
+      mountProfiles(box, data, options);
+      if (data.learn && data.home && data.personal) {
+        mountPersonal(box, data, options);
+        mountHomeMix(box, data, options);
+      }
+    };
     const count = () => lib("rec", { quiet: true }).then((r) => {
+      refresh(r);
       n.textContent = $t("학습한 내용: 채널 {0}개 · 주제 {1}개", r.learned?.channels || 0, r.learned?.keywords || 0);
       n.hidden = false;
     }, () => { n.hidden = true; });
@@ -951,16 +985,17 @@ function recSettings(page) {
       const k = c.dataset.rec;
       try {
         const r = await lib("rec", { method: "POST", body: { [k]: c.checked } });
-        state.lib.rec = { learn: !!r.learn, home: !!r.home };
-        dropCache("/yt/home");
+        state.lib.rec = { learn: !!r.learn, home: !!r.home, separateProfiles: !!r.separateProfiles };
+        clearRecCache();
       } catch (e) { toast(e.message); }
       paint();
+      count();
     });
     $("[data-recreset]", box).onclick = async () => {
       if (!(await confirmDialog($t("추천을 처음부터 다시 배울까요? 이 라이브러리를 쓰는 모든 기기에 적용돼요"), $t("추천 초기화")))) return;
       try { await lib("rec/reset", { method: "POST", body: {} }); } catch (e) { return toast(e.message); }
       recRestart(watchState, Date.now());   // what plays now counts from here on
-      dropCache("/yt/home");
+      clearRecCache();
       toast($t("추천을 초기화했어요"));
       count();
     };

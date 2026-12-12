@@ -1,5 +1,7 @@
 // App skeleton: router, shared state (my library), cards, popup menus, dialogs
 import { $, $$, el, esc, icon, api, lib, settings, local, toast, copy, fmtTime, fmtViews, ago, exactTime, thumb, normVideo, metaOf, pickThumb, dropCache, PUBLIC, siteName, KEEP, kept } from "./util.js";
+import { incognito } from "./util.js";
+import { whyVideo } from "./personal.js";
 import { Player, audioName } from "./player.js";
 import { knownAvatar } from "./avatars.js";
 import { $t, $tMsg, fmtShort, LANG, LOCALE } from "./i18n.js";
@@ -453,6 +455,7 @@ export function videoMenu(anchor, v, ctx = {}) {
     "<hr>",
     ctx.hist ? mi("unhist", "trash", $t("시청 기록에서 삭제")) : "",
     ctx.pl ? mi("unpl", "trash", $t("재생목록에서 삭제")) : "",
+    v.recReason && !PUBLIC && !incognito.on ? mi("whyRec", "info", LANG.startsWith("it") ? "Perché mi viene consigliato?" : "Why this recommendation?") : "",
     ctx.home ? mi("hide", "close", $t("관심 없음")) : "",
     v.authorId ? mi("chan", "account", $t("채널로 이동")) : "",
     v.authorId && !state.lib.subs[v.authorId] ? mi("block", "close", $t("채널 추천 안함")) : "",
@@ -467,6 +470,16 @@ export function videoMenu(anchor, v, ctx = {}) {
     if (a === "share") shareDialog(v);
     if (a === "cast") import("./cast.js").then((m) => m.castTo(v, anchor));
     if (a === "chan") navigate(`/channel/${v.authorId}`);
+    if (a === "whyRec" && v.recReason && !incognito.on) {
+      whyVideo(v, {
+        lang: LANG, escape: esc, dialog, incognito, notify: toast,
+        save: async (body) => {
+          const result = await lib("rec", { method: "POST", body });
+          dropCache("/yt/home"); dropCache("/yt/shorts"); dropCache("/yt/rec");
+          return result;
+        }
+      });
+    }
     if (a === "hide") {
       state.hidden.add(v.id);
       local.set("hidden", [...state.hidden].slice(-2000));

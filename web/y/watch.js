@@ -1,3 +1,4 @@
+import { trackHints } from "./personal.js";
 // Watch page, Shorts, mini player
 import { $, $$, el, esc, icon, api, lib, settings, toast, fmtTime, fmtViews, fmtCount, ago, epoch, exactTime, thumb, normVideo, metaOf, pickThumb, fmtSubs, safeHtml, linkify, parseT, copy, PUBLIC, siteName, incognito } from "./util.js";
 import { videoInfo, videoInfoFast, prefetch, player, state, card, norm, remember, known, fillProgress, infinite, avatar, subBtn, navigate, videoMenu, shareDialog, saveDialog, downloadDialog, keysDialog, setList, inList, queue, setPosCache, hasPos, ensurePos, posToken, applyPosFetched, getPos, isWatched, setWatched, onWatchedChange, pageCleanup, popup, syncWatchedMenuItem, mi } from "./core.js";
@@ -76,6 +77,7 @@ function flushRecSig(beacon) {
   if (W.sigT < 1 && !liked && !disliked) return;
   W.sigSent = true;
   const body = {
+    ...(rec?.separateProfiles ? { audioTracks: trackHints(player, id) } : {}),
     kind: "long", ev: `${id}:${W.sigAt}`, at: Math.floor(W.sigAt / 1000), id, authorId: info.authorId || "", author: info.author || "", title: info.title || "",
     keywords: (Array.isArray(info.keywords) ? info.keywords : []).slice(0, 15), genre: info.genre || "", watched: Math.round(W.sigT),
     len: info.lengthSeconds || 0, liked, disliked,
@@ -826,6 +828,11 @@ export async function shorts(page, m, alive) {
   if (i0 < 0) { ids = [first, ...ids.filter((x) => x !== first)]; i0 = 0; }
   ids = ids.slice(i0);
   const slides = new Map();
+  const reasons = new Map();
+  for (const id of ids) {
+    const v = known.get(id);
+    if (v?.recReason?.kind === "short") reasons.set(id, { recReason: v.recReason, mixSource: v.mixSource });
+  }
   // what this viewing tells the recommender: seconds watched (loops count), like / dislike
   let watched = 0, lastT = 0, cur = null;
   const onTime = () => {
@@ -850,6 +857,7 @@ export async function shorts(page, m, alive) {
     cur = null;
     if (incognito.on) return;
     lib("shorts/sig", { method: "POST", quiet: true, body: {
+      ...(state.lib.rec?.separateProfiles && state.lib.rec?.learn ? { audioTracks: trackHints(player, id) } : {}),
       id, authorId: info.authorId, author: info.author, title: info.title, keywords: info.keywords || [], genre: info.genre || "",
       watched: Math.round(watched * 10) / 10, len: info.lengthSeconds || 0, liked: inList("likes", id), disliked: inList("dislikes", id),
     } }).catch(() => { });
@@ -887,8 +895,11 @@ export async function shorts(page, m, alive) {
     try {
       // learned on this server from what you watch; popular Shorts if it has nothing yet
       const r = await lib(`shorts/next?n=10&region=${REGION}&seq=1&seed=${[...slides.keys()][0] || ""}&skip=${[...slides.keys()].slice(-200).join(",")}`, { quiet: true });
-      r.items.forEach((v) => addSlide(v.id));
-      if (!r.items.length) throw 0;
+      r.items.forEach((v) => {
+        if (v.recReason) reasons.set(v.id, { recReason: v.recReason, mixSource: v.mixSource });
+        addSlide(v.id);
+      });
+      if (!r.items.length && !r.personal) throw 0;
     } catch {
       try {
         const pg = 1 + Math.floor(slides.size / 15);
@@ -933,7 +944,7 @@ export async function shorts(page, m, alive) {
     prefetchNext(id);
     if (active !== s) return;
     flushRecSig();   // a regular video that played until now
-    W.id = id; W.info = info; W.v = remember([normVideo(info)])[0]; W.sentMeta = false; W.lastSave = 0; W.unwatchedAt = null; W.watchedLocked = false; W.pl = null;
+    W.id = id; W.info = info; W.v = remember([{ ...normVideo(info), ...reasons.get(id) }])[0]; W.sentMeta = false; W.lastSave = 0; W.unwatchedAt = null; W.watchedLocked = false; W.pl = null;
     player.next = null; player.hasPrev = false;
     await player.load(info, { start: 0 });
     if (!hasPos(id)) ensurePos(id);
