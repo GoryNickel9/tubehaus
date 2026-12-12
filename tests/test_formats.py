@@ -110,7 +110,8 @@ class FormatTests(unittest.TestCase):
         s.jsave(s._shorts_file(), d)
         cfg = s.rec_get()[1]["personal"]["settings"]
         self.assertEqual((cfg["long"], cfg["short"], cfg["ignore"]), (80, 80, True))
-        self.assertEqual(self.profile("long")["kw"]["pasta"], 2.8)
+        at = d[s.FORMAT_KEY]["at"]
+        self.assertEqual(s._format_for(s._sh_load(), "long", now=at)["kw"]["pasta"], 2.8)
         d["personal_v4"]["settings"] = dict(cfg, long=10, ignore=False)
         s.jsave(s._shorts_file(), d)
         self.assertEqual(s.rec_get()[1]["personal"]["settings"], d["personal_v4"]["settings"])
