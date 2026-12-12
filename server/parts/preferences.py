@@ -1,0 +1,70 @@
+"""Shared presentation and playback settings for an authenticated account."""
+PREF_SWITCHES = frozenset("""
+    smart autoplay calm captions ambient sponsor dislikes heatmap dearrow dearrowThumbs
+    hideMusic hideShorts hideLogo homeShorts homeContinue homeRelated soundNorm soundVideo
+    daTitles daCrowd daOriginal daFormatOriginal daFormatCustom daEmoji daUntranslated daAvatar
+    daNoAB daHide daCasual daCasualThumb daCasualFormat daRemember daHover daAlways
+""".split())
+PREF_CHOICES = {
+    "lang": "ko en ja zh es pt fr de ru hi id tr bn vi pl uk it ar".split(),
+    "theme": ["light", "dark", "system"],
+    "fpsPref": ["", "res"],
+    "quality": "auto 4320 2160 1440 1080 720 480 360 240 144".split(),
+    "daFormat": "none sentence title words lower first".split(),
+    "daFallback": "random original blank start middle end".split(),
+    "daService": ["all", "lists", "off"],
+}
+PREF_SPONSOR = "sponsor selfpromo interaction intro outro preview music_offtopic filler".split()
+PREF_THRESHOLDS = ("funny", "creative", "clever", "descriptive", "other")
+_pref_lock = threading.Lock()
+
+
+def _pref_valid(key, v):
+    if key in PREF_SWITCHES:
+        return type(v) is bool
+    if key in PREF_CHOICES:
+        return isinstance(v, str) and v in PREF_CHOICES[key]
+    if key in ("audioLang", "capLang"):
+        return isinstance(v, str) and (v == "" or bool(re.fullmatch(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}", v)))
+    if key == "speed":
+        return type(v) in (float, int) and 0.1 <= v <= 5
+    if key == "capSize":
+        return type(v) is int and v in (50, 75, 100, 150, 200)
+    if key in ("capBg", "daSaturation"):
+        return type(v) is int and 0 <= v <= 100
+    if key == "daLines":
+        return type(v) is int and 1 <= v <= 6
+    if key == "sponsorCats":
+        return (isinstance(v, list) and len(v) <= len(PREF_SPONSOR)
+                and all(c in PREF_SPONSOR for c in v) and len(set(v)) == len(v))
+    if key == "daThresholds":
+        return isinstance(v, dict) and all(c in PREF_THRESHOLDS and type(n) is int and 1 <= n <= 100
+                                          for c, n in v.items())
+    if key == "fx":
+        return (isinstance(v, dict) and set(v) == {"eq", "gains", "width", "balance", "night"}
+                and type(v["eq"]) is bool and type(v["night"]) is bool
+                and type(v["width"]) is int and 0 <= v["width"] <= 200
+                and type(v["balance"]) is int and -100 <= v["balance"] <= 100
+                and isinstance(v["gains"], list) and len(v["gains"]) == 10
+                and all(type(n) in (int, float) and -12 <= n <= 12 for n in v["gains"]))
+    return False
+
+
+def sync_preferences(body):
+    # Never select an account from the request body. A stale tab must not write after a login change.
+    user = _uid()
+    directory = _udir(user)
+    if not directory or user != body.get("account"):
+        return 403, {"error": "Sign in to the same account"}
+    seed, changes = body.get("seed", {}), body.get("changes", {})
+    for fields in (seed, changes):
+        if not isinstance(fields, dict) or not all(_pref_valid(k, v) for k, v in fields.items()):
+            return 400, {"error": "Invalid preferences"}
+    path = os.path.join(directory, "preferences.json")
+    with _pref_lock:
+        previous = jload(path, {})
+        # A new device fills missing options only. Subsequent writes replace just the edited keys.
+        current = {**seed, **previous, **changes}
+        if current != previous:
+            jsave(path, current)
+    return 200, {"account": user, "values": current}

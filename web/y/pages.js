@@ -1,4 +1,5 @@
 import { daControls, setupDeArrow } from "./dearrow-settings.js";
+import { setupSettingsNav } from "./settings-nav.js";
 // List pages: home, search, channel, playlist, subscriptions, history, you, trending, settings
 import { $, $$, el, esc, icon, api, lib, settings, local, toast, incognito, fmtTime, fmtViews, ago, thumb, normVideo, pickThumb, localUrl, safeHtml, linkify, dropCache, PUBLIC, GUEST, localLibrary, IPHONE, IPAD, siteName, KEEP, kept, modeReady, SERVER_SETTINGS, SERVER_VERSION, releaseUrl } from "./util.js";
 import { state, card, metaLine, chAvatar, channelCard, playlistCard, norm, remember, known, fillProgress, fetchPositions, getPos, clearWatchedCache, infinite, avatar, subBtn, isSub, navigate, popup, mi, videoMenu, dialog, loadLib, setList, pageCleanup, renderGuideSubs, blockChannel, confirmDialog, refresh } from "./core.js";
@@ -1165,7 +1166,7 @@ export function settingsPage(page) {
       <a href="https://github.com/GoryNickel9/baldeddu-tv/tree/main" target="_blank" rel="noopener">Baldeddu TV · AGPL-3.0</a> · <a href="https://github.com/biolend83/tubehaus#disclaimer" target="_blank" rel="noopener">${$t("전체 면책 조항 보기")} · TubeHaus</a></p>`],
   ];
   page.innerHTML = `<div class="settings sx">
-    <aside class="sx-nav"><h2>${$t("설정")}</h2><nav>${sections.map(([id, ic, t]) => `<button data-go="${id}">${icon(ic)}<span>${t}</span></button>`).join("")}</nav></aside>
+    <aside class="sx-nav"><h2>${$t("설정")}</h2><nav>${sections.map(([id, ic, t]) => `<button data-go="${id}" aria-controls="sx-${id}">${icon(ic)}<span>${t}</span></button>`).join("")}</nav></aside>
     <div class="sx-main">${sections.map(([id, ic, t, body]) => card(id, ic, t, body)).join("")}</div>
   </div>`;
   // the server's settings page, for its owner (known once the server has answered)
@@ -1176,7 +1177,7 @@ export function settingsPage(page) {
     if (dft && SERVER_SETTINGS && !PUBLIC) {
       dft.hidden = false;
       dft.onclick = async () => {
-        const own = ["tv", "nativeIphone", "fx"];
+        const own = ["tv", "nativeIphone", "fx", "syncPreferences"];
         const vals = Object.fromEntries(Object.entries({ ...settings }).filter(([k, v]) => !own.includes(k) && (v === null || typeof v !== "object")));
         try {
           await api("/api/p/server/settings", { method: "POST", body: { values: { HT_CLIENT_DEFAULTS: vals } } });
@@ -1186,44 +1187,32 @@ export function settingsPage(page) {
     }
     // the server's version at the bottom, linking to that release's notes
     if (!SERVER_VERSION) return;
-    $(".sx-main", page)?.insertAdjacentHTML("beforeend", `<a class="sx-ver" href="${releaseUrl(SERVER_VERSION)}" target="_blank" rel="noopener">${esc($t("튜브하우스"))} v${esc(SERVER_VERSION)}</a>`);
+    $("#sx-about", page)?.insertAdjacentHTML("beforeend", `<a class="sx-ver" href="${releaseUrl(SERVER_VERSION)}" target="_blank" rel="noopener">${esc($t("튜브하우스"))} v${esc(SERVER_VERSION)}</a>`);
   });
   setupDeArrow(page);
   recSettings(page);
-  let cur = "", raf = 0, held = 0;
-  const nav = $(".sx-nav nav", page);
-  const mark = (id) => {
-    for (const b of nav.children) b.classList.toggle("on", b.dataset.go === id);
-    const on = nav.querySelector(".on");
-    if (!on || nav.scrollWidth <= nav.clientWidth) return;
-    // right to left the strip scrolls from 0 down to negative values: move by how far the tab's right edge is off
-    if (document.documentElement.dir === "rtl") nav.scrollBy({ left: on.getBoundingClientRect().right - nav.getBoundingClientRect().right + 16, behavior: "smooth" });
-    else nav.scrollTo({ left: on.offsetLeft - 16, behavior: "smooth" });
+  setupSettingsNav(page);
+  const reflectPreferences = ({ detail }) => {
+    for (const t of page.querySelectorAll(".sx [data-k]")) {
+      const k = t.dataset.k;
+      if (!detail.includes(k)) continue;
+      if (t.type === "checkbox") t.checked = S[k];
+      else if (t.type === "radio") t.checked = t.value === String(S[k]);
+      else {
+        if (k === "speed" && ![...t.options].some(o => o.value === String(S[k])))
+          t.add(new Option(S[k] + "x", S[k]));
+        t.value = S[k];
+      }
+    }
+    for (const t of page.querySelectorAll(".sx [data-cat]")) t.checked = S.sponsorCats.includes(t.dataset.cat);
+    for (const t of page.querySelectorAll("[data-da-category]")) t.value = S.daThresholds?.[t.dataset.daCategory] ?? 1;
+    $(".sx-cats", page).classList.toggle("off", !S.sponsor);
+    $(".da-options", page).disabled = !S.dearrow;
+    $('[data-k="dearrowThumbs"]', page).disabled = !S.dearrow;
+    page.querySelectorAll(".sx-systh").forEach(r => r.classList.toggle("off", S.theme !== "system"));
   };
-  nav.onclick = (e) => {
-    const b = e.target.closest("[data-go]");
-    if (!b) return;
-    const c = $(`#sx-${b.dataset.go}`, page);
-    c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-    mark(b.dataset.go);
-    cur = b.dataset.go;
-    held = Date.now();
-    c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
-  };
-  // the section being read lights up in the list: the last one whose top has passed a third of the screen
-  const cards = [...page.querySelectorAll(".sx-card")];
-  const spy = () => {
-    raf = 0;
-    if (Date.now() - held < 900) return;
-    if (!cards[0].isConnected) return removeEventListener("scroll", onScroll);
-    let id = cards[0].dataset.sx;
-    for (const c of cards) if (c.getBoundingClientRect().top < innerHeight * 0.34) id = c.dataset.sx;
-    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) id = cards[cards.length - 1].dataset.sx;
-    if (id !== cur) { cur = id; mark(id); }
-  };
-  const onScroll = () => { raf ||= requestAnimationFrame(spy); };
-  addEventListener("scroll", onScroll, { passive: true });
-  spy();
+  addEventListener("preferences-applied", reflectPreferences);
+  pageCleanup.push(() => removeEventListener("preferences-applied", reflectPreferences));
   page.addEventListener("input", (e) => {
     if (e.target.dataset.buf != null) e.target.nextElementSibling.textContent = bufLabel(BUF_STOPS[+e.target.value] || 0);
   });
@@ -1272,6 +1261,14 @@ export function settingsPage(page) {
     if (!d?.accounts || !d.user) return;
     const r = el(`<div class="sx-row sx-acct"><span class="sx-tx"><b>${esc($t("{0} 으로 로그인했어요", d.user))}</b></span>${d.sso && !d.sso_linked ? `<a class="pill ghost" href="/api/p/auth/oidc?link=1&r=%2Fsettings">${esc($t("{0} 연결", d.sso))}</a>` : ""}${d.code_sign_in ? `<a class="pill ghost" href="/activate">${esc($t("TV나 다른 기기 로그인"))}</a>` : ""}<button class="pill ghost chpw">${$t("비밀번호 바꾸기")}</button><button class="pill ghost signins">${$t("최근 로그인")}</button><button class="pill ghost logout">${$t("로그아웃")}</button></div>`);
     $("#sx-data .sx-rows", page).prepend(r);
+    if (!PUBLIC) {
+      const sync = el(tog("syncPreferences", LANG === "it" ? "Sincronizza impostazioni" : "Sync settings",
+        LANG === "it" ? "Condividi le opzioni comuni con i dispositivi dello stesso account. Disattiva solo per questo browser." :
+          "Share common preferences across this account. Turn off for this browser only."));
+      const input = $("input", sync);
+      input.checked = S.syncPreferences !== false;
+      r.after(sync);
+    }
     $(".logout", r).onclick = async () => {
       await api("/api/p/auth/logout", { method: "POST", body: {} }).catch(() => { });
       location.href = "/login";

@@ -63,6 +63,7 @@ console.log("dearrow: ok");
 let frame = null, size = 160;
 image.after = node => { frame = node; };
 globalThis.Image = class {
+  classList = new Set();
   constructor() { this.naturalWidth = size; this.naturalHeight = size * 9 / 16; }
   async decode() {}
   remove() { frame = null; }
@@ -89,6 +90,7 @@ assert.equal(frame, null);
 image.onerror();
 await tick();
 assert.equal(frame.naturalWidth, 1280);
+assert(frame.classList.has("ld"), "a decoded frame must be visible with imgfx enabled");
 settings.dearrow = false;
 
 const { remoteThumb, preferences } = await import("../web/y/dearrow.js");

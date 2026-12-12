@@ -61,6 +61,7 @@ export const IPHONE = /iPhone|iPod/.test(navigator.userAgent);
 export const IPAD = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 import { defaults as daDefaults } from "./dearrow-policy.js";
+import { startPreferenceSync } from "./preferences.js";
 const DEFAULTS = {
   ...daDefaults,
   lang: "auto",           // interface language: auto = the browser's
@@ -241,6 +242,7 @@ export const modeReady = fetch("/api/p/health", { credentials: "same-origin" })
         PUBLIC = PUBLIC || GUEST;
       }
       SERVER_SETTINGS = m.settings === "ok" || m.settings === "password";
+      if (m.accounts && m.user && !PUBLIC) startPreferenceSync(m.user, settings, local, api);
     }, () => { });
   })
   .then(() => {

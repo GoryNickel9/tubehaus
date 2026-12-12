@@ -677,6 +677,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if public_blocked("POST", p):
             return self.send(403, {"error": "Not available on public instances"})
+        if p == "/api/p/yt/preferences":
+            return self.send(*sync_preferences(body))
         if p.endswith("/yt/export"):
             name, ctype, data = ytlib_export(str(body.get("format", "")), (body.get("lib") if isinstance(body.get("lib"), dict) else {})
                                              if PUBLIC_MODE or guest() or isinstance(body.get("lib"), dict) else None)

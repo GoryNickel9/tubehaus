@@ -110,6 +110,8 @@ async function serverFrame(node, state, id, time) {
   frame.src = "/api/p/yt/daframe?v=" + id + "&t=" + (+time.toFixed(3));
   await frame.decode();
   if (!current(node, state) || frame.naturalWidth < 1280 || frame.naturalHeight < 720) return;
+  // A detached JPEG can finish loading before the document's imgfx listener sees it.
+  frame.classList.add("ld");
   state.frame = frame;
   state.img.after(frame);
 }

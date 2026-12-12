@@ -1,0 +1,95 @@
+// Only account preferences belong here. In particular, never copy endpoints, votes,
+// private browsing choices, credentials or hardware settings from yt.settings.
+const keys = `
+  smart autoplay calm captions ambient sponsor dislikes heatmap dearrow dearrowThumbs
+  hideMusic hideShorts hideLogo homeShorts homeContinue homeRelated soundNorm soundVideo
+  daTitles daCrowd daOriginal daFormatOriginal daFormatCustom daEmoji daUntranslated daAvatar
+  daNoAB daHide daCasual daCasualThumb daCasualFormat daRemember daHover daAlways
+  lang theme quality fpsPref speed capLang capSize capBg audioLang sponsorCats
+  daFormat daLines daFallback daSaturation daService daThresholds fx
+`.trim().split(/\s+/);
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export function sharedSettings(s) {
+  const values = Object.fromEntries(keys.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
+  if (s.lang === "auto") delete values.lang;
+  if (!["light", "dark", "system"].includes(s.theme)) delete values.theme;
+  values.daThresholds = s.daThresholds || {};
+  const { eq = false, gains = Array(10).fill(0), width = 100, balance = 0, night = false } = s.fx || {};
+  values.fx = { eq, gains, width, balance, night };
+  return values;
+}
+
+export function preferenceRequest(account, snapshot, baseline) {
+  const changes = baseline ? Object.fromEntries(Object.entries(snapshot).filter(([k, v]) => !same(v, baseline[k]))) : {};
+  return baseline ? { account, changes } : { account, seed: snapshot };
+}
+
+export function mergePreferences(settings, sent, received) {
+  const now = sharedSettings(settings);
+  const baseline = { ...sent };
+  const changed = [];
+  for (const key of Object.keys(sent)) {
+    if (!Object.hasOwn(received, key)) continue;
+    const value = received[key];
+    baseline[key] = value;
+    // Keep edits made while the request was in flight for the next upload.
+    if (same(now[key], sent[key]) && !same(now[key], value)) {
+      settings[key] = key === "fx" ? { ...value, preset: "custom" } : value;
+      changed.push(key);
+    }
+  }
+  return { baseline, changed };
+}
+
+export function startPreferenceSync(account, settings, local, api) {
+  if (!account) return;
+  const key = "sharedSettings." + account;
+  // A different account may have used this browser since the last successful exchange.
+  const previous = local.get("settingsAccount", null);
+  let baseline = previous === account ? local.get(key, null) : null;
+  let switched = previous && previous !== account;
+  let busy = false, again = false, applying = false, timer, generation = 0;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(sync, 700);
+  }
+  async function sync() {
+    if (settings.syncPreferences === false || document.hidden) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    const started = generation;
+    try {
+      const sent = sharedSettings(settings);
+      const body = preferenceRequest(account, sent, baseline);
+      if (switched) delete body.seed;
+      const response = await api("/api/p/yt/preferences", { method: "POST", body, quiet: true });
+      if (started !== generation || response?.account !== account || !response.values) return;
+      applying = true;
+      const result = mergePreferences(settings, sent, response.values);
+      baseline = result.baseline;
+      switched = false;
+      local.set("settingsAccount", account);
+      local.set(key, baseline);
+      if (result.changed.length) dispatchEvent(new CustomEvent("preferences-applied", { detail: result.changed }));
+    } catch {
+      // Offline or an older server. The last acknowledged snapshot stays on this device.
+    } finally {
+      applying = busy = false;
+      if (again) { again = false; schedule(); }
+    }
+  }
+  addEventListener("settings", ({ detail }) => {
+    if (applying) return;
+    if (detail === "syncPreferences") {
+      generation++;
+      baseline = null;
+      local.set(key, null);
+      if (settings.syncPreferences) sync();
+    } else if (keys.includes(detail)) schedule();
+  });
+  addEventListener("online", sync);
+  document.addEventListener("visibilitychange", sync);
+  setInterval(sync, 60000);
+  sync();
+}

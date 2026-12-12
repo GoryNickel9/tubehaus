@@ -1648,7 +1648,7 @@ input.sw:focus-visible { outline: 2px solid var(--acc, var(--blue)); outline-off
 .rel-auto input.sw:checked::after { left: 17px; }
 
 .sx { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 40px; justify-content: center; padding: 8px 0 80px; }
-.sx-nav { position: sticky; top: calc(var(--mast) + 16px); align-self: start; }
+.sx-nav { position: sticky; top: calc(var(--mast) + 16px); align-self: start; max-height: calc(100dvh - var(--mast) - 32px); overflow-y: auto; }
 .sx-nav h2 { font-size: 30px; font-weight: 800; letter-spacing: -.8px; margin: 6px 0 18px 12px; }
 .sx-nav nav { display: flex; flex-direction: column; gap: 2px; }
 .sx-nav button { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 12px; text-align: start; font: inherit; font-size: 14px; font-weight: 600; color: var(--fg2); transition: background .15s, color .15s; }
@@ -1659,8 +1659,6 @@ input.sw:focus-visible { outline: 2px solid var(--acc, var(--blue)); outline-off
 .sx-nav button.on .ic { color: var(--acc, var(--fg)); }
 .sx-main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .sx-card { background: var(--box); border-radius: 24px; padding: 8px 22px 10px; scroll-margin-top: calc(var(--mast) + 16px); }
-.sx-card.flash { animation: sxFlash 1s ease; }
-@keyframes sxFlash { 0% { box-shadow: 0 0 0 0 var(--acc-soft, var(--chip)); } 30% { box-shadow: 0 0 0 6px var(--acc-soft, var(--chip)); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .settings .sx-card h3 { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 6px 0; font-size: 18px; font-weight: 800; letter-spacing: -.3px; border: 0; }
 .sx-ic { width: 36px; height: 36px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--box2, var(--bg)); color: var(--acc, var(--fg)); }
 .sx-ic .ic { width: 20px; height: 20px; }
@@ -1707,7 +1705,7 @@ label.sx-row { cursor: pointer; }
 .sx-rows > .sx-note + .sx-tiles { border-top: 0; }
 .sx-about { margin: 6px 0 12px; color: var(--fg2); font-size: 13px; line-height: 1.6; }
 .sx-about a { color: var(--acc, var(--blue)); font-weight: 600; }
-.sx-ver { align-self: flex-end; margin: -8px 4px 8px; color: var(--fg3); font-size: 12px; text-decoration: none; }
+.sx-ver { display: block; text-align: end; margin: 12px 4px 8px; color: var(--fg3); font-size: 12px; text-decoration: none; }
 .sx-ver:hover { color: var(--fg2); text-decoration: underline; }
 .g-ver { display: block; width: max-content; padding: 12px 24px 20px; font-size: 12px; color: var(--fg3); text-decoration: none; }
 .g-ver:hover { color: var(--fg2); text-decoration: underline; }
@@ -1752,8 +1750,6 @@ label.sx-row { cursor: pointer; }
   .sx-cats { grid-template-columns: 1fr; }
 }
 @media (max-width: 380px) { .sx-row.wide .sx-seg span .ic { display: none; } }
-html.tv .sx { grid-template-columns: minmax(0, 1fr); }
-html.tv .sx-nav { display: none; }
 
 /* ------------------------------------------------ TubeHaus 1.5 (2026-11)
    The apps' 2.0 design on the web (Settings → Design): a deep blue night or a cool paper white, periwinkle for
