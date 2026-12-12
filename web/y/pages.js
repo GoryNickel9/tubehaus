@@ -1087,7 +1087,7 @@ export function settingsPage(page) {
   // the default speed: the player's speeds, and one set otherwise (with the slider, then remembered) too
   const speeds = [...new Set([...SPEEDS, +S.speed || 1])].sort((a, b) => a - b).map((s) => [s, s === 1 ? $t("표준") : s + "x"]);
   const seg = (k, opts) => `<div class="sx-seg" role="radiogroup">${opts.map(([v, l, ic]) => `<label><input type="radio" name="sx-${k}" data-k="${k}" value="${v}" ${String(S[k]) === String(v) ? "checked" : ""}><span>${ic ? icon(ic, "sm") : ""}${l}</span></label>`).join("")}</div>`;
-  const tog = (k, label, s = "") => `<label class="sx-row"><span class="sx-tx"><b>${label}</b>${sub(s)}</span><input type="checkbox" class="sw" data-k="${k}" ${S[k] ? "checked" : ""}></label>`;
+  const tog = (k, label, s = "") => `<label class="sx-row"><span class="sx-tx"><b>${label}</b>${sub(s)}</span><input type="checkbox" class="sw" data-k="${k}" ${k === "dearrowThumbs" && !S.dearrow ? "disabled" : ""} ${S[k] ? "checked" : ""}></label>`;
   const row = (label, ctl, s = "", cls = "") => `<div class="sx-row ${cls}"><span class="sx-tx"><b>${label}</b>${sub(s)}</span>${ctl}</div>`;
   const card = (id, ic, title, body) => `<section class="sx-card" id="sx-${id}" data-sx="${id}"><h3><span class="sx-ic">${icon(ic)}</span>${title}</h3><div class="sx-rows">${body}</div></section>`;
   const tile = (cls, ic, label, href = "") => href
@@ -1238,6 +1238,7 @@ export function settingsPage(page) {
     const k = t.dataset.k;
     if (!k) return;
     S[k] = t.type === "checkbox" ? t.checked : (/^\d+$/.test(t.value) && k !== "quality") || k === "speed" ? +t.value : t.value;
+    if (k === "dearrow") $('[data-k="dearrowThumbs"]', page).disabled = !t.checked;
     if (k === "sponsor") $(".sx-cats", page).classList.toggle("off", !t.checked);
     if (k === "theme") page.querySelectorAll(".sx-systh").forEach((r) => r.classList.toggle("off", S.theme !== "system"));
     if (k === "lang" || k === "calm") return location.reload();     // the whole interface changes

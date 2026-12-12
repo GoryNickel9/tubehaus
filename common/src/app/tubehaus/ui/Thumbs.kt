@@ -123,11 +123,22 @@ private object ChannelAvatars {
 
 /** DeArrow's title and thumbnail for [v] while switched on: asked once per video, then kept */
 @Composable
-fun branded(v: Video, app: AppState): DeArrow.Brand? {
-    if (!app.store.settings.value.dearrow || v.short || v.id.isEmpty()) return null
+fun branded(v: Video, app: AppState, thumbnail: Boolean = false): DeArrow.Brand? {
+    if (v.short || v.id.isEmpty() || (thumbnail && v.live)) return null
+    val settings by app.store.settings.state.collectAsState()
+    if (!settings.dearrow || (thumbnail && (!settings.dearrowThumbs || settings.hideThumbs))) return null
     var b by remember(v.id) { mutableStateOf(DeArrow.cached(v.id)) }
     LaunchedEffect(v.id) { if (b == null) b = DeArrow.brand(v.id) }
     return b
+}
+
+@Composable
+internal fun DeArrowFrame(v: Video, app: AppState) {
+    val sec = branded(v, app, thumbnail = true)?.timeSec ?: return
+    val url = DeArrow.thumbUrl(v.id, sec)
+    androidx.compose.runtime.key(url) {
+        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
 }
 
 /** the title to show: DeArrow's when it has one */
@@ -180,8 +191,7 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
             Img(art, Modifier.fillMaxHeight().aspectRatio(1f).align(Alignment.Center))
         } else Img(v.thumb, Modifier.fillMaxSize())
         // DeArrow's frame laid over YouTube's picture: it shows once it has loaded, and not at all if it can't
-        val sec = branded(v, app)?.timeSec?.takeIf { app.store.settings.value.dearrowThumbs && !v.live }
-        if (sec != null) AsyncImage(DeArrow.thumbUrl(v.id, sec), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        DeArrowFrame(v, app)
         HoverPreview(v, app, hovered)
         if (watched) WatchedBadge(tv = LocalPlatform.current.tv, compact = rounded < 12)
         val label = v.badge()

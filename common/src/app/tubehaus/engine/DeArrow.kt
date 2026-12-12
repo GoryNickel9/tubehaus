@@ -19,47 +19,61 @@ object DeArrow {
     /** what DeArrow's users settled on: a title ("" = keep YouTube's) and the second its thumbnail is cut at */
     data class Brand(val title: String, val timeSec: Double?)
 
-    private val NONE = Brand("", null)
-    private val brands = Sys.concurrentMap<String, Brand>()
+    private const val TTL_MS = 15 * 60 * 1000L
+    private data class Result(val brand: Brand?, val expires: Long)
+    private val brands = Sys.concurrentMap<String, Result>()
     private val lock = Mutex()
-    private val prefixes = HashMap<String, CompletableDeferred<JsonElement?>>()
+    private val prefixes = HashMap<String, CompletableDeferred<JsonObject?>>()
     /** a page of 40 cards must not open 40 connections at once */
     private val gate = Semaphore(4)
     private val ID = Regex("[\\w-]{11}")
 
     /** what is already known about [id] (null: nothing to change, or not asked yet) */
-    fun cached(id: String): Brand? = brands[id]?.takeIf { it !== NONE }
+    private fun fresh(id: String) = brands[id]?.takeIf { it.expires > Sys.nowMs() }
 
-    suspend fun brand(id: String): Brand? {
-        brands[id]?.let { return it.takeIf { b -> b !== NONE } }
+    fun cached(id: String): Brand? = fresh(id)?.brand
+
+    suspend fun brand(id: String): Brand? = lookup(id) { Net.get("https://sponsor.ajay.app/api/branding/$it") }
+
+    internal suspend fun lookup(id: String, fetch: suspend (String) -> String): Brand? {
+        fresh(id)?.let { return it.brand }
         if (!ID.matches(id)) return null
         val p = prefixOf(id)
+        // A disappearing card can cancel the request shared with a still-visible card.
+        val all = request(p, fetch) ?: run {
+            kotlinx.coroutines.delay(750)
+            request(p, fetch) ?: return null
+        }
+        val b = pick(all[id])
+        // the iPad's map copies itself on each change: past a few thousand videos, ask again instead
+        if (brands.size < 4000) brands[id] = Result(b, Sys.nowMs() + TTL_MS)
+        return b
+    }
+
+    private suspend fun request(p: String, fetch: suspend (String) -> String): JsonObject? {
         var mine = false
         val d = lock.withLock {
-            if (prefixes.size > 400) prefixes.entries.removeAll { it.value.isCompleted }
+            // Only share in-flight requests. Completed JSON must not outlive the per-video cache.
+            if (prefixes[p]?.isCompleted == true) prefixes.remove(p)
             prefixes.getOrPut(p) { mine = true; CompletableDeferred() }
         }
         if (mine) {
-            var res: JsonElement? = null
+            var res: JsonObject? = null
             try {
-                res = gate.withPermit { parse(Net.get("https://sponsor.ajay.app/api/branding/$p")) }
+                res = gate.withPermit { parse(fetch(p)) as? JsonObject }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
+            } catch (e: HttpError) {
+                if (e.code == 404) res = JsonObject(emptyMap())
+            } catch (_: Exception) {
             } finally {
                 d.complete(res)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    lock.withLock { if (prefixes[p] === d) prefixes.remove(p) }
+                }
             }
         }
-        val all = d.await()
-        if (all == null) {
-            // no answer (offline, or the card went away while asking): ask again next time
-            lock.withLock { if (prefixes[p] === d) prefixes.remove(p) }
-            return null
-        }
-        val b = pick((all as? JsonObject)?.get(id)) ?: NONE
-        // the iPad's map copies itself on each change: past a few thousand videos, ask again instead
-        if (brands.size < 4000) brands[id] = b
-        return b.takeIf { it !== NONE }
+        return d.await()
     }
 
     /** the first title and thumbnail people voted for (or that is locked), unless it is the original */

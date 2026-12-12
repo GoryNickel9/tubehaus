@@ -7,15 +7,15 @@ import { settings } from "./util.js";
 import { $t } from "./i18n.js";
 import { sha256Prefix } from "./sha256.js";
 
-const byPrefix = new Map();   // hash prefix -> Promise<{videoID: branding}>
-const brands = new Map();     // video id -> {title, time} | null
+const byPrefix = new Map();   // hash prefix -> shared request and expiry
+const applied = new WeakMap();
 let running = 0;
 const waiting = [];
 
 // a few requests at a time: a page of 40 cards must not open 40 connections at once
 function limited(fn) {
   return new Promise((ok) => {
-    const go = () => { running++; fn().then(ok, () => ok({})).finally(() => { running--; waiting.shift()?.(); }); };
+    const go = () => { running++; fn().then(ok, () => ok(null)).finally(() => { running--; waiting.shift()?.(); }); };
     running < 4 ? go() : waiting.push(go);
   });
 }
@@ -33,42 +33,73 @@ export function pickBranding(b) {
   return title || time != null ? { title, time } : null;
 }
 
-export async function branding(id) {
-  if (brands.has(id)) return brands.get(id);
-  const p = sha256Prefix(id);
-  if (!byPrefix.has(p)) {
-    byPrefix.set(p, limited(() => fetch(`https://sponsor.ajay.app/api/branding/${p}`, { referrerPolicy: "no-referrer" })
-      .then((r) => (r.ok ? r.json() : {}))));
-  }
-  const all = await byPrefix.get(p);
-  const b = pickBranding(all && all[id]);
-  brands.set(id, b);
-  return b;
+async function fetchPrefix(p) {
+  const r = await fetch(`https://sponsor.ajay.app/api/branding/${p}`, { referrerPolicy: "no-referrer" });
+  if (r.status === 404) return {};
+  if (!r.ok) return null;
+  const data = await r.json();
+  return data && typeof data === "object" && !Array.isArray(data) ? data : null;
 }
 
-function apply(node, id, b) {
-  if (!b || node.dataset.da === "done") return;
-  node.dataset.da = "done";
-  // a video card: its title link and thumbnail; the watch page: its heading (data-da-vid)
-  const t = node.matches("[data-da-vid]") ? node : node.querySelector(".t");
-  if (b.title && t) {
-    const orig = t.textContent;
-    t.textContent = b.title;
-    t.title = $t("원래 제목: {0}", orig);
+export async function branding(id) {
+  const p = sha256Prefix(id);
+  // New uploads often have no votes yet. Avoid keeping that answer for the whole session.
+  const now = Date.now();
+  if (byPrefix.size > 400) {
+    for (const [key, entry] of byPrefix) if (entry.expires <= now) byPrefix.delete(key);
   }
-  const img = node.querySelector(":scope > .th img, :scope > a.th img");
-  if (b.time != null && img && settings.dearrowThumbs && !node.classList.contains("short")) {
-    const orig = img.getAttribute("src");
-    img.onerror = () => { img.onerror = null; img.src = orig; };
-    img.src = `/api/p/yt/dathumb?v=${encodeURIComponent(id)}&t=${+b.time.toFixed(3)}`;
+  let entry = byPrefix.get(p);
+  if (!entry || entry.expires <= now) {
+    const pending = limited(() => fetchPrefix(p)).then(async (data) => {
+      if (data) return data;
+      await new Promise((resolve) => setTimeout(resolve, 750));
+      return limited(() => fetchPrefix(p));
+    });
+    entry = { pending, expires: now + 15 * 60 * 1000 };
+    byPrefix.set(p, entry);
+  }
+  const all = await entry.pending;
+  if (!all && byPrefix.get(p) === entry) byPrefix.delete(p);
+  return pickBranding(all?.[id]);
+}
+
+function restore(node) {
+  const state = applied.get(node);
+  if (!state) return;
+  applied.delete(node);
+  const { t, text, tooltip, img, src } = state;
+  if (t) {
+    t.textContent = text;
+    if (tooltip == null) t.removeAttribute("title");
+    else t.title = tooltip;
+  }
+  if (img) {
+    img.onerror = null;
+    img.src = src;
   }
 }
 
 function want(node) {
   const id = node.dataset.vid || node.dataset.daVid;
-  if (!id || node.dataset.da || !/^[\w-]{11}$/.test(id)) return;
-  node.dataset.da = "asked";
-  branding(id).then((b) => { if (node.isConnected) apply(node, id, b); }).catch(() => { });
+  if (!settings.dearrow || !/^[\w-]{11}$/.test(id || "") || applied.has(node)) return;
+  const state = {};
+  applied.set(node, state);
+  branding(id).then((b) => {
+    if (applied.get(node) !== state) return;
+    if (!node.isConnected || !b) return applied.delete(node);
+    const t = node.matches("[data-da-vid]") ? node : node.querySelector(".t");
+    if (b.title && t) {
+      Object.assign(state, { t, text: t.textContent, tooltip: t.getAttribute("title") });
+      t.textContent = b.title;
+      t.title = $t("원래 제목: {0}", state.text);
+    }
+    const img = node.querySelector(":scope > .th img");
+    if (b.time != null && img && settings.dearrowThumbs && !node.classList.contains("short")) {
+      Object.assign(state, { img, src: img.getAttribute("src") });
+      img.onerror = () => { img.onerror = null; img.src = state.src; };
+      img.src = `/api/p/yt/dathumb?v=${encodeURIComponent(id)}&t=${+b.time.toFixed(3)}`;
+    }
+  }).catch(() => { if (applied.get(node) === state) restore(node); });
 }
 
 const SEL = ".card[data-vid], [data-da-vid]";
@@ -78,6 +109,10 @@ function scan(root) {
 }
 
 export function initDeArrow() {
+  addEventListener("settings", ({ detail }) => {
+    if (detail !== "dearrow" && detail !== "dearrowThumbs") return;
+    document.querySelectorAll(SEL).forEach((node) => { restore(node); want(node); });
+  });
   new MutationObserver((ms) => {
     if (!settings.dearrow) return;
     for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) scan(n);

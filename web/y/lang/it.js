@@ -391,7 +391,7 @@ export default {
  "싫어요 수 보기": "Mostra il numero di Non mi piace",
  "가장 많이 다시 본 장면": "Più riprodotti",
  "재생바 위에 사람들이 많이 다시 본 구간을 물결 모양으로 보여줘요": "Mostra un'onda sulla barra di avanzamento dove le persone riguardano di più",
- "낚시성 제목과 썸네일을 사람들이 고친 것으로 바꿔요 (dearrow.ajay.app, 영상 ID 앞 4글자만 보내요)": "Sostituisce titoli e miniature acchiappaclic con quelli corretti dalla community (dearrow.ajay.app; vengono inviati solo i primi 4 caratteri dell'ID del video)",
+ "낚시성 제목과 썸네일을 사람들이 고친 것으로 바꿔요 (dearrow.ajay.app, 영상 ID 앞 4글자만 보내요)": "Mostra i titoli scelti dalla comunità. Senza proposte restano gli originali. Per cercare le proposte, l’app invia a DeArrow solo i primi 4 caratteri dell’hash dell’ID video.",
  "하이라이트로 이동": "Vai al momento saliente",
  "하이라이트": "Momento saliente",
  "DeArrow 썸네일": "Miniature DeArrow",

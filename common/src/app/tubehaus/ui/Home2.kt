@@ -461,6 +461,7 @@ private fun Pick(app: AppState, v: Video, i: Int, count: Int) {
     ) {
         Img(v.thumb, Modifier.fillMaxSize())
         if (!phone) Img(v.thumbHigh, Modifier.fillMaxSize())
+        DeArrowFrame(v, app)
         Box(Modifier.matchParentSize().background(
             if (phone) Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xE6000000))
             else Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color(0x66000000), 1f to Color.Transparent),

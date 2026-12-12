@@ -19650,7 +19650,7 @@ private val IT by lazy { mapOf(
     "A wave over the seek bar shows the parts people watch again" to "Un’onda sulla barra di avanzamento indica le parti che le persone riguardano",
     "Progress line under the video" to "Barra di avanzamento sotto il video",
     "A thin line shows how far the video has played while the controls are hidden" to "Una linea sottile mostra a che punto sei quando i comandi sono nascosti",
-    "Titles and thumbnails people chose instead of clickbait (dearrow.ajay.app). Only 4 characters of a hash are sent, not the video" to "Titoli e miniature scelti dalla comunità per evitare il clickbait (dearrow.ajay.app). Vengono inviati solo 4 caratteri di un hash, senza trasmettere il video",
+    "Titles and thumbnails people chose instead of clickbait (dearrow.ajay.app). Only 4 characters of a hash are sent, not the video" to "Mostra i titoli scelti dalla comunità. Senza proposte restano gli originali. Per cercare le proposte, l’app invia a DeArrow solo i primi 4 caratteri dell’hash dell’ID video.",
     "DeArrow thumbnails" to "Miniature DeArrow",
     "A frame people picked, straight from DeArrow's server" to "Un fotogramma scelto dalla comunità, direttamente dal server di DeArrow",
     "Show dislikes" to "Mostra i Non mi piace",
