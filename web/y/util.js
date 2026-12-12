@@ -73,7 +73,7 @@ const DEFAULTS = {
   fpsPref: "",            // #411: "" 60 fps first (as before) | "res" resolution first, 60 fps at that size
   dataSaver: false,
   audioLang: "",           // the dubbed language picked last (e.g. "ko"); "" = the original
-  shortsAudioLang: "",     // the same for Shorts, picked there (#465)
+  shortsAudioLang: null,     // the same for Shorts, picked there (#465)
   buffer: 0,              // seconds to buffer ahead; 0 = automatic
   nativeIphone: true,     // iPhone and iPad: play with the device's own player (Picture-in-Picture over other apps, AirPlay)
   captions: false,        // captions always on
@@ -209,7 +209,7 @@ export let LIVE_CC_ENGINES = [];
 // the server's release (health), shown at the end of the menu so a self-hoster can tell what runs
 export let SERVER_VERSION = "";
 // that version's release notes (the list of releases for a build that isn't a release)
-export const releaseUrl = (v) => "https://github.com/biolend83/tubehaus/releases/" + (/^\d+\.\d+\.\d+$/.test(v) ? "tag/v" + v : "");
+export const releaseUrl = () => "https://github.com/GoryNickel9/baldeddu-tv/tree/codex/homelab";
 // the server keeps videos for everyone on it (#126): the download dialog offers it, kept ones play from the server
 export let KEEP = false;
 // this person may open the server's settings page (/y/server.html): its owner, or anyone on a server without sign-in
@@ -227,7 +227,7 @@ export const modeReady = fetch("/api/p/health", { credentials: "same-origin" })
     if (FIRST && h.defaults && typeof h.defaults === "object") {
       for (const [k, v] of Object.entries(h.defaults)) if (k in DEFAULTS && settings[k] !== v) settings[k] = v;
     }
-    SERVER_VERSION = typeof h.version === "string" ? h.version : "";
+    SERVER_VERSION = typeof h.brand_version === "string" ? h.brand_version : "";
     KEEP = !!h.keep_on_server;
     LIVE_CC_ENGINES = Array.isArray(h.live_caption_engines) ? h.live_caption_engines : h.live_captions ? ["whisper"] : [];
     if (h.accounts && !window.TUBEHAUS_LOGIN_URL) window.TUBEHAUS_LOGIN_URL = "/login?r=";   // sign-up required

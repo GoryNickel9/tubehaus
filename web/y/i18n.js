@@ -47,6 +47,8 @@ export const langLabel = () => (LANG === "en" ? "Language" : $t("언어") + " ·
 /** $t("{0}개 더보기", 12) -> "12 more" ... the Korean text is the key. */
 export function $t(ko, ...args) {
   let s = LANG === "ko" ? ko : (dict[ko] ?? en[ko] ?? ko);
+  // Keep the upstream keys intact. Replace only interface text, never user-provided arguments.
+  if (/TubeHaus|튜브하우스/.test(ko)) s = s.replace(/TubeHaus(?: 1\.5)?|튜브하우스/g, "Baldeddu TV");
   if (args.length) s = s.replace(/\{(\d)\}/g, (m, i) => (args[i] ?? ""));
   return s;
 }

@@ -40,6 +40,17 @@ def _sh_load():
         d[k] = int(d[k]) if num(d.get(k)) else 0
     if not num(d.get("decayed")):
         d["decayed"] = time.time()
+    split = d.get(FORMAT_KEY)
+    personal = d.get(PERSONAL_SCOPE)
+    if isinstance(personal, dict) and isinstance(split, dict) and not split.get("explicitSettings"):
+        personal.setdefault("settings", dict(PERSONAL_DEFAULTS, long=80, short=80, ignore=True))
+    if FORMAT_KEY in d and not (isinstance(split, dict) and all(
+            isinstance(split.get(k), dict) and
+            all(isinstance(split[k].get(t), dict) for t in ("kw", "ch", "names"))
+            for k in ("short", "long"))):
+        # A partial profile must not prevent use of the original shared table.
+        for key in (FORMAT_KEY, PERSONAL_SCOPE, "mixEnabled", "homeMix"):
+            d.pop(key, None)
     return d
 
 
@@ -79,6 +90,12 @@ def _sh_decay(d, now):
         f = SH_DECAY ** days
         for table in ("ch", "kw"):
             d[table] = {k: round(v * f, 4) for k, v in d[table].items() if abs(v * f) >= 0.05}
+        split = d.get(FORMAT_KEY)
+        if isinstance(split, dict):
+            for lane in (split["long"], split["short"]):
+                for key in ("ch", "kw"):
+                    lane[key] = {k: round(v * f, 4) for k, v in lane[key].items() if abs(v * f) >= 0.05}
+                lane["names"] = {k: v for k, v in lane["names"].items() if k in lane["ch"]}
         d["decayed"] = now
 
 
@@ -121,7 +138,7 @@ def _rec_event(b, now):
         at = int(b["at"]) if b.get("at") is not None else int(now)
     except (TypeError, ValueError, OverflowError):
         at = int(now)
-    return {"kind": b["kind"], "id": vid, "at": int(now) if at > now + 300 else at,
+    return {"_audio": _personal_audio(b), "kind": b["kind"], "id": vid, "at": int(now) if at > now + 300 else at,
             "ev": ev if isinstance(ev, str) and re.fullmatch(r"[\w:.-]{1,64}", ev) else None,
             "cid": str(b.get("authorId") or ""), "author": str(b.get("author") or "")[:100],
             "title": title[:300] if isinstance(title, str) else "", "genre": str(b.get("genre") or "")[:40],
@@ -138,6 +155,10 @@ def _rec_apply(d, x, now):
         d["names"][x["cid"]] = x["author"]
     for t in toks:
         d["kw"][t] = max(-SH_CAP, min(SH_CAP, d["kw"].get(t, 0) + e * 0.5))
+    if x["kind"] == "short" and d.get("learn_titles"):
+        for w in _rec_words(x["title"]):
+            if w not in toks:
+                d["kw"][w] = max(-SH_CAP, min(SH_CAP, d["kw"].get(w, 0) + e * 0.15))
     if x["kind"] == "long":                           # a regular video: its title says more than its tags
         for w in _rec_words(x["title"]):
             if w not in toks:
@@ -202,6 +223,8 @@ def rec_signal(b):
             else:
                 if _rec_apply(d, x, now) > 0 and x["kind"] == "long":
                     _home_untire(x)                   # opened and liked: Home's fatigue of it goes
+                _format_record(d, x, now)
+                _personal_watch(d, x, now)
                 n["applied"] += 1
                 if x["ev"]:
                     d["ev"] = (d["ev"] + [x["ev"]])[-200:]
@@ -218,7 +241,7 @@ def rec_signal(b):
 def shorts_signal(b):
     """The Shorts player's signal, as pages and apps from before rec_signal send it."""
     b = b if isinstance(b, dict) else {}
-    keep = ("id", "authorId", "author", "title", "keywords", "genre", "watched", "len", "liked", "disliked")
+    keep = ("audioTracks", "id", "authorId", "author", "title", "keywords", "genre", "watched", "len", "liked", "disliked")
     code, r = rec_signal(dict({k: b.get(k) for k in keep}, kind="short"))
     if code != 200 or r.get("off"):
         return code, r
@@ -226,7 +249,12 @@ def shorts_signal(b):
 
 
 def _rec_state(d):
-    return {"learn": bool(d["learn"]), "home": bool(d["home"]),
+    info = {}
+    if FORMAT_KEY in d:
+        info = {"separateProfiles": True, "homeMix": _mix_read(d), "mixEnabled": d.get("mixEnabled") is not False,
+                "mixDefaults": dict(HOME_MIX_DEFAULT)}
+        d = _format_for(d, "long" if d["home"] else "short")
+    return {**info, "learn": bool(d["learn"]), "home": bool(d["home"]),
             "learned": {"channels": len([1 for s in d["ch"].values() if s > 0]),
                         "keywords": len([1 for s in d["kw"].values() if s > 0])}}
 
@@ -236,21 +264,40 @@ def rec_get():
         return 403, {"error": "Not available here"}
     with sh_lock:
         d = _sh_load()
-    return 200, _rec_state(d)
+    return 200, _personal_state(d)
 
 
 def rec_set(b):
-    """The account's two switches: {"learn": bool, "home": bool}, either or both."""
+    """Update shared switches, format profiles, topic preferences or Home weights."""
     if not own_lib():
         return 403, {"error": "Not available here"}
     if not isinstance(b, dict):
         return 400, {"error": "bad body"}
+    if "separateProfiles" in b:
+        return _rec_select_profiles(b)
+    if "personal" in b:
+        with sh_lock:
+            try:
+                return _personal_action(_sh_load(), b["personal"])
+            except (TypeError, ValueError):
+                return 400, {"error": "Invalid preferences"}
     new = {k: b[k] for k in ("learn", "home") if k in b}
     if any(not isinstance(v, bool) for v in new.values()):
         return 400, {"error": "bad value"}
     with sh_lock:
         d = _sh_load()
-        if any(d[k] != v for k, v in new.items()):
+        if "homeMix" in b or "mixEnabled" in b:
+            if FORMAT_KEY not in d:
+                return 409, {"error": "Home mix unavailable"}
+            if "homeMix" in b:
+                if not _mix_valid(b["homeMix"]):
+                    return 400, {"error": "Invalid Home mix"}
+                new["homeMix"] = dict(b["homeMix"])
+            if "mixEnabled" in b:
+                if type(b["mixEnabled"]) is not bool:
+                    return 400, {"error": "Invalid mix switch"}
+                new["mixEnabled"] = b["mixEnabled"]
+        if any(d.get(k) != v for k, v in new.items()):
             if new.get("home") and not d["home"]:
                 d["homeAt"] = int(time.time())
             d.update(new)
@@ -266,6 +313,9 @@ def rec_reset():
     now = time.time()
     with sh_lock:
         d = _sh_load()
+        _format_reset(d, now)
+        if PERSONAL_SCOPE in d:
+            d[PERSONAL_SCOPE] = {"settings": _personal_settings(d[PERSONAL_SCOPE])}
         d.update(ch={}, kw={}, names={}, seen={}, seeds=[], ev=[], decayed=now, resetAt=int(now))
         jsave(_shorts_file(), d)
         home_tired.pop(_shorts_file(), None)
@@ -283,7 +333,8 @@ def _sh_item(v, src, tags=()):
     ln = int(v.get("lengthSeconds") or v.get("len") or 0)
     if src not in ("sub", "chan", "reel") and not (0 < ln <= SH_MAX_LEN):
         return None
-    return {"id": vid, "title": v.get("title", ""), "author": v.get("author", ""), "authorId": v.get("authorId", ""),
+    tracks = _personal_audio(v)
+    return {**({"_audio": tracks} if tracks else {}), "id": vid, "title": v.get("title", ""), "author": v.get("author", ""), "authorId": v.get("authorId", ""),
             "views": v.get("viewCount", v.get("views")), "published": v.get("published") or 0, "len": ln, "src": src,
             "tags": list(tags)}
 
@@ -338,8 +389,11 @@ def shorts_candidates(d, region, seeds=(), subs=()):
     pools.append([_sh_item(x, "sub") for cid in subs for x in yt_feed["items"].get(cid, []) if x.get("short")])
     liked_ch = [c for c, s in sorted(d["ch"].items(), key=lambda kv: -kv[1]) if s > 0.5 and c not in subs][:6]
     for cid in liked_ch:
-        pools.append(_sh_pool("ch:" + cid, 3600, lambda cid=cid: _sh_channel(cid)))
-    liked_kw = [k for k, s in sorted(d["kw"].items(), key=lambda kv: -kv[1]) if s > 0.5 and not k.startswith("genre:")][:5]
+        if "live_ch" in d and d["live_ch"].get(cid, 0) <= 0.5:
+            pools.append(_format_cached_channel(cid))
+        else:
+            pools.append(_sh_pool("ch:" + cid, 3600, lambda cid=cid: _sh_channel(cid)))
+    liked_kw = [k for k, s in sorted(d.get("query_kw", d["kw"]).items(), key=lambda kv: -kv[1]) if s > 0.5 and not k.startswith("genre:")][:5]
     for kw in liked_kw:
         pools.append(_sh_pool(f"kw:{region}:{kw}", 1800, lambda kw=kw: _sh_search(f"{kw} #shorts", region, "kw", kw)))
     pools.append(_sh_pool(f"pop:{region}", 1800, lambda: _sh_search("#shorts", region, "pop")))
@@ -354,6 +408,11 @@ def shorts_rank(d, items, n, skip=(), now=None, rnd=None, blocked=()):
     now = now or time.time()
     skip, blocked = set(skip), set(blocked)
     seen = {k for k, t in d["seen"].items() if now - t < SH_SEEN_DAYS * 86400}
+    if "_personal" in d:
+        # A related item may arrive as a bare ID, then again with channel metadata.
+        # Apply block and swipe rules to both copies before choosing the better score.
+        skip.update(v["id"] for v in items if v and (v.get("authorId") in blocked or
+                    d["ch"].get(v.get("authorId"), 0) <= -3))
     src_bonus = {"sub": 0.6, "reel": 0.8, "chan": 0.4, "kw": 0.2, "pop": 0.0}
     best = {}
     for v in items:
@@ -365,9 +424,15 @@ def shorts_rank(d, items, n, skip=(), now=None, rnd=None, blocked=()):
              + 0.1 * math.log10(1 + (v.get("views") or 0)) / 7
              + (0.2 if v.get("published") and now - v["published"] < 3 * 86400 else 0)
              + rnd.gauss(0, 0.15))
+        if "_personal" in d:
+            s, v = _personal_score(d, v, s, now)
+            if s is None:
+                continue
         if v["id"] not in best or best[v["id"]][0] < s:
             best[v["id"]] = (s, v)
     ranked = sorted(best.values(), key=lambda sv: -sv[0])
+    if "_personal" in d:
+        return _personal_shorts(d, ranked, n, rnd)
     out, per_ch = [], {}
     explore = [v for s, v in ranked if v.get("src") == "pop"]
     rnd.shuffle(explore)
@@ -406,11 +471,16 @@ def shorts_next(qs):
             lib = _yt_load()
     else:   # guests and public visitors: nothing of the server's library, theirs is in the browser
         d, lib = {"ch": {}, "kw": {}, "seen": {}, "names": {}}, {}
+    d = _format_for(d, "short")
     subs, skip = list(lib.get("subs", ())), skip + lib.get("dislikes", [])
+    if "live_ch" in d and lib.get("blocked"):
+        d = dict(d, ch={k: v for k, v in d["ch"].items() if k not in lib["blocked"]})
     # seq=1: the Shorts player, which only needs ids (YouTube's next Shorts come without titles, so not
     # on Home's shelf); seed: the Short it was opened on
     seeds = [qs.get("seed", "")] if qs.get("seq") == "1" else []
     pools = shorts_candidates(d, region, seeds, subs) if qs.get("seq") == "1" else shorts_candidates(dict(d, seeds=[]), region, (), subs)
     items = [v for pool in pools for v in pool]
-    return {"items": shorts_rank(d, items, n, skip, blocked=lib.get("blocked", ())),
+    if "_personal" in d:
+        _personal_more(d, lib, items, skip, region, n)
+    return {**({"personal": True} if "_personal" in d else {}), "items": shorts_rank(d, items, n, skip, blocked=lib.get("blocked", ())),
             "learned": {"channels": len([1 for s in d["ch"].values() if s > 0]), "keywords": len(d["kw"])}}

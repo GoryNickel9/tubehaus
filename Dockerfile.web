@@ -7,5 +7,11 @@
 FROM caddy:2.11-alpine
 COPY web/ /srv/web/
 COPY deploy/Caddyfile.docker /etc/caddy/Caddyfile
+ARG HOMELAB_VERSION
+ARG REVISION
+COPY deploy/homelab/assets.sh /tmp/homelab-assets.sh
+RUN set -e; if [ -n "$REVISION" ]; then \
+      sh /tmp/homelab-assets.sh "$HOMELAB_VERSION" "$REVISION"; \
+    fi; rm /tmp/homelab-assets.sh
 ENV TUBEHAUS_SITE=:8080 TUBEHAUS_AUTH=auto
 EXPOSE 8080

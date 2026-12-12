@@ -26,7 +26,7 @@ _read_oidc()
 oidc_pending = {}          # state -> (PKCE verifier, where to go back to, expiry, account to link, invite code)
 
 
-OIDC_UA = {"User-Agent": "TubeHaus/%s (+https://github.com/biolend83/tubehaus)" % VERSION}
+OIDC_UA = {"User-Agent": "BaldedduTV/%s (+https://github.com/GoryNickel9/baldeddu-tv)" % VERSION}
 
 
 def _oidc_conf():

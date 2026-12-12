@@ -76,7 +76,7 @@ def health():
             "warp_rotations_30min": len([t for t in rot_hist if now - t < 1800]),
             "live_captions": bool(LIVECC_ENGINES), "live_caption_engines": list(LIVECC_ENGINES), "public": PUBLIC_MODE,
             "max_height": MAX_HEIGHT or None, "viewers": len([1 for t in list(viewers.values()) if now - t < 180]),
-            "max_viewers": MAX_VIEWERS or None, "accounts": ACCOUNTS, "name": NAME or None, "logo": LOGO or None, "links": LINKS, "defaults": CLIENT_DEFAULTS or None,
+            "max_viewers": MAX_VIEWERS or None, "accounts": ACCOUNTS, "name": NAME or "Baldeddu TV", "brand_version": "1.0.0", "logo": LOGO or None, "links": LINKS, "defaults": CLIENT_DEFAULTS or None,
             "sso": OIDC_NAME if OIDC else None, "app_sign_in": ACCOUNTS, "guests": GUESTS, "invite_only": INVITE_ONLY,
             "keep_on_server": not PUBLIC_MODE, "version": VERSION,
             "setup": setup["needed"]}

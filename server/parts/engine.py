@@ -12,7 +12,7 @@ YT_ONLY_VIDEOS = "EgIQAQ=="
 MUSIC_TTL = 6 * 3600
 music_cache = {}          # (kind, args) -> (time, answer)
 music_lock = threading.Lock()
-LYRICS_UA = "TubeHaus (https://github.com/biolend83/tubehaus)"
+LYRICS_UA = "Baldeddu TV (https://github.com/GoryNickel9/baldeddu-tv)"
 # pictures a music page may show; they come through here so the viewer's browser only talks to this server
 MUSIC_IMG_HOSTS = ("lh3.googleusercontent.com", "yt3.googleusercontent.com", "yt3.ggpht.com", "i.ytimg.com")
 

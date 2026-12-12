@@ -43,6 +43,9 @@ def _home_item(v, src, tag=None):
     out = {"id": vid, "title": str(v.get("title") or ""), "author": str(v.get("author") or ""),
            "authorId": str(v.get("authorId") or ""), "len": max(0, ln), "published": pub, "src": src,
            "views": int(views) if isinstance(views, (int, float)) and not isinstance(views, bool) and views >= 0 else None}
+    tracks = _personal_audio(v)
+    if tracks:
+        out["_audio"] = tracks
     for k in HOME_KEEP:                              # the rest normVideo reads, where the pool has it
         if v.get(k):
             out[k] = v[k][:300] if k == "description" and isinstance(v[k], str) else v[k]
@@ -104,7 +107,7 @@ def home_candidates(d, libv, feed, region, hl, rel=True, trend=True, rnd=None):
     if rel:
         for vid in [v for v in libv["recent"] if isinstance(v, str) and VID_RE.fullmatch(v)][:2]:
             jobs.append(("hrel:" + vid, 1800, "rel", None, lambda vid=vid: _home_rel(vid, hl, region)))
-    words = [(k, s) for k, s in sorted(d["kw"].items(), key=lambda kv: -kv[1])
+    words = [(k, s) for k, s in sorted(d.get("query_kw", d["kw"]).items(), key=lambda kv: -kv[1])
              if s > 0.5 and not k.startswith("genre:") and len(k) >= 3][:15]
     for _ in range(min(3, len(words))):              # three of them, the stronger ones more often
         r = rnd.random() * sum(s for _, s in words)
@@ -116,7 +119,7 @@ def home_candidates(d, libv, feed, region, hl, rel=True, trend=True, rnd=None):
         jobs.append((f"hkw:{region}:{q}", 1800, "kw", q, lambda q=q: _home_search(q, hl, region)))
     if trend:
         jobs.append((f"htr:{region}:{hl}", 1800, "trend", None, lambda: _home_trend(hl, region)))
-    chans = [c for c, s in sorted(d["ch"].items(), key=lambda kv: -kv[1])
+    chans = [c for c, s in sorted(d.get("query_ch", d["ch"]).items(), key=lambda kv: -kv[1])
              if s > 1 and c not in libv["subs"] and c not in libv["blocked"]][:4]
     for cid in chans:                                # last: a feed can take seconds, the engine's cache doesn't
         jobs.append(("hch:" + cid, 3600, "chan", None, lambda cid=cid: _home_chan(cid)))
@@ -168,7 +171,7 @@ def home_rank(d, libv, pools, n, now=None, rnd=None):
 
     def fresh(v):                                     # as homeMix: a stream that's on, or this week's upload
         return v.get("authorId") in subs and (v.get("live") or now - (v.get("published") or 0) < HOME_FRESH)
-    best, order = {}, {}
+    best, order, affinity = {}, {}, {}
     for v in (v for pool in pools for v in pool):
         if not v or v["id"] in skip or v.get("authorId") in libv["blocked"]:
             continue
@@ -184,6 +187,10 @@ def home_rank(d, libv, pools, n, now=None, rnd=None):
              + 0.1 * math.log10(1 + max(0, v.get("views") or 0)) / 7
              + (0.25 if v.get("published") and now - v["published"] < 3 * 86400 else 0)
              - (0.2 if v["id"] in started else 0) + rnd.gauss(0, 0.15))
+        if "_personal" in d:
+            s, v = _personal_score(d, v, s, now)
+            if s is None:
+                continue
         if v["id"] in best:                               # in two pools: a bit more likely
             s0, v0 = best[v["id"]]
             # the feed's copy stays (its date and stream say which lane), else the one that scored higher
@@ -191,7 +198,11 @@ def home_rank(d, libv, pools, n, now=None, rnd=None):
             s, v = max(s, s0) + 0.15, keep
         best[v["id"]] = (s, v)
         order.setdefault(v["id"], len(order))
+        if libv.get("mix"):
+            affinity[v["id"]] = max(kw, affinity.get(v["id"], 0))
     ranked = sorted(best.values(), key=lambda sv: -sv[0])
+    if libv.get("mix"):
+        return _mix_rank(d, libv, ranked, order, n, fresh, rnd, affinity)
     # streams in the feed's order (with_live: the one that went live last first), then the week's uploads
     sub_lane = [v for s, v in sorted((sv for sv in ranked if fresh(sv[1])),
                                      key=lambda sv: (not sv[1].get("live"), order[sv[1]["id"]] if sv[1].get("live") else 0,
@@ -251,7 +262,9 @@ def home_next(qs):
     hl = hl if re.fullmatch(r"[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,4})?", hl) else ""
     key = _shorts_file()
     with sh_lock:
-        d = _sh_load()
+        state = _sh_load()
+        mix = _mix_read(state) if FORMAT_KEY in state and state.get("mixEnabled") is not False else None
+        d = _format_for(state, "long")
         m = None
         if d["learn"] and d["home"]:
             m = home_tired[key] = home_tired.pop(key, None) or {"day": None, "ch": {}, "kw": {}}
@@ -266,13 +279,17 @@ def home_next(qs):
         feed = ytlib_query("/yt/feed", {})["items"]          # here: the request's own account (_req is per thread)
         libv = dict(_home_view(lib), tired=tired)
         pools = home_candidates(d, libv, feed, region, hl, qs.get("rel") != "0", qs.get("trend") != "0")
+        if mix:
+            _mix_filter(lib, libv, pools)
+            libv["mix"] = mix
         items = home_rank(d, libv, pools, n)
         with sh_lock:                                       # (reset or switched meanwhile: m is no one's now)
-            _home_tire(m, d, items, time.time())
+            if "_personal" not in d:
+                _home_tire(m, d, items, time.time())
     except Exception as ex:
         log("home", f"FAIL {repr(ex)[:100]}")
         return 502, {"error": "Couldn't put Home together"}
-    return 200, {"items": items, "personal": any(s > 0 for s in d["ch"].values()) or bool(d["kw"]),
+    return 200, {**({"mixActive": True} if mix else {}), "items": items, "personal": any(s > 0 for s in d["ch"].values()) or bool(d["kw"]),
                  "learned": _rec_state(d)["learned"]}
 
 

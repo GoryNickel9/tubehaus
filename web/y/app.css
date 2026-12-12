@@ -47,7 +47,8 @@ img { display: block; }
   background: var(--bg2); border-bottom: 1px solid var(--line); padding: var(--sat) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); gap: 8px; }
 .m-start { display: flex; align-items: center; gap: 16px; flex: none; }
 .logo { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 2px; }
-.logo-ic { width: 29px; height: 20px; }
+.logo-ic { width: 28px; height: 28px; }
+.logo > span { white-space: nowrap; }
 .logo-ic.logo-own { width: auto; max-width: 96px; height: 24px; object-fit: contain; }
 .logo span { font-size: 20px; font-weight: 700; letter-spacing: -1px; }
 .logo sup { font-size: 10px; color: var(--fg2); margin: -14px 0 0 2px; }

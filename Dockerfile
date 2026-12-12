@@ -35,6 +35,17 @@ COPY server/ /app/server/
 COPY deploy/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
+# A release built from the homelab branch advertises its exact source revision.
+ARG HOMELAB_VERSION
+ARG REVISION
+RUN if [ -n "$REVISION" ]; then \
+      test -n "$HOMELAB_VERSION" && \
+      sed -i "s/^VERSION = .*/VERSION = \"$HOMELAB_VERSION\"/" /app/server/parts/base.py && \
+      grep -Fq "VERSION = \"$HOMELAB_VERSION\"" /app/server/parts/base.py && \
+      printf '%s\n' "$REVISION" > /app/homelab-revision && \
+      python3 -m py_compile /app/server/tubehaus_server.py /app/server/parts/*.py; \
+    fi
+
 ENV HT_BIND=0.0.0.0 HT_PORT=3010 HT_STATE=/data \
     HT_YT_PROXY=127.0.0.1:40000 HT_WARP_ROTATE=1 \
     HT_YTDLP=/opt/venv/bin/yt-dlp \

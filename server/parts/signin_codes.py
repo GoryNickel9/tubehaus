@@ -28,7 +28,7 @@ _DEV_SYSTEMS = (
     (r"CrOS", "computer", "ChromeOS"), (r"Macintosh|Mac OS X", "computer", "macOS"), (r"Linux|X11", "computer", "Linux"),
 )
 _DEV_BROWSERS = (
-    (r"TubeHaus|HomeTube", "TubeHaus"), (r"Edg(e|A|iOS)?/", "Edge"), (r"SamsungBrowser", "Samsung Internet"),
+    (r"Baldeddu ?TV", "Baldeddu TV"), (r"TubeHaus|HomeTube", "TubeHaus"), (r"Edg(e|A|iOS)?/", "Edge"), (r"SamsungBrowser", "Samsung Internet"),
     (r"OPR/|Opera|OPiOS", "Opera"), (r"Firefox/|FxiOS", "Firefox"), (r"Chrome/|CriOS|Chromium", "Chrome"),
     (r"Safari/", "Safari"),
 )

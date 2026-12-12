@@ -43,16 +43,25 @@ assert.equal(r.translate, "no");
 // a slow load is not shown in Korean after a few seconds: only a load that never finishes is
 assert.deepEqual(run(["en-US"]).timers, [10000]);
 
-// the tab title: set right after <title>, from the language the first script chose
-const titleSrc = html.match(/<title>[^<]*<\/title>\s*<script>([\s\S]*?)<\/script>/)[1];
-for (const [lang, want] of [["en", "TubeHaus"], ["pl", "TubeHaus"], ["ko", "튜브하우스"]]) {
-  const doc = { documentElement: { lang }, title: "튜브하우스" };
-  new Function("document", titleSrc)(doc);
-  assert.equal(doc.title, want, lang);
+// The fork has the same name before and after the locale loads.
+assert.match(html, /<title>Baldeddu TV<\/title>/);
+assert.equal((html.match(/class="logo-ic"/g) || []).length, 2);
+const manifest = JSON.parse(readFileSync(new URL("../web/y/manifest.webmanifest", import.meta.url), "utf8"));
+assert.equal(manifest.name, "Baldeddu TV");
+assert.equal(manifest.short_name, manifest.name);
+for (const name of ["auth", "activate", "admin", "server"]) {
+  const page = readFileSync(new URL("../web/y/" + name + ".html", import.meta.url), "utf8");
+  assert.match(page, /<title>Baldeddu TV/);
+  assert.match(page, /\/y\/icon\.svg/);
 }
+const translate = readFileSync(new URL("../web/y/i18n.js", import.meta.url), "utf8")
+  .match(/export function \$t\(ko, \.\.\.args\) \{([\s\S]*?)\n\}/)[1];
+const t = new Function("LANG", "dict", "en", "ko", "...args", translate);
+assert.equal(t("ko", {}, {}, "튜브하우스"), manifest.name);
+assert.equal(t("en", {}, {}, "{0}", "TubeHaus"), "TubeHaus");
 for (const f of readdirSync(new URL("../web/y/lang/", import.meta.url))) {
-  const { default: dict } = await import(new URL(`../web/y/lang/${f}`, import.meta.url));
-  if (dict["튜브하우스"] !== undefined) assert.equal(dict["튜브하우스"], "TubeHaus", f);
+  const { default: dict } = await import(new URL("../web/y/lang/" + f, import.meta.url));
+  assert.equal(t(f, dict, {}, "튜브하우스"), manifest.name, f);
 }
 
 // a failed load shows the page at once instead of leaving it hidden

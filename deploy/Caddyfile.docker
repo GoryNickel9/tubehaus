@@ -145,7 +145,7 @@
 	}
 	handle @page {
 		root * /srv/web
-		header Cache-Control "no-cache"
+		header Cache-Control "private, no-store, max-age=0"
 		rewrite * /index.html
 		file_server
 	}
