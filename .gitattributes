@@ -3,3 +3,6 @@
 deploy/homelab/** text eol=lf
 Dockerfile text eol=lf
 web/y/lib/*.js -diff
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

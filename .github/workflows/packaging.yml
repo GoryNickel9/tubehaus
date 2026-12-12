@@ -6,7 +6,7 @@ name: Packaging
 on:
   push:
     branches: [main]
-    paths: ["Casks/**", "bucket/**", "packaging/**", ".github/workflows/packaging.yml"]
+    paths: ["Casks/**", "bucket/**", "packaging/**", "!packaging/flatpak/**", "!packaging/snap/**", "!packaging/linux/**", ".github/workflows/packaging.yml"]
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,44 @@
+name: Baldeddu TV Android
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "common/**"
+      - "desktop/**"
+      - "gradle/**"
+      - "gradle*"
+      - "*.gradle.kts"
+      - "clients.json"
+      - ".github/workflows/build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "common/**"
+      - "desktop/**"
+      - "gradle/**"
+      - "gradle*"
+      - "*.gradle.kts"
+      - "clients.json"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check Android and Android TV
+        run: bash ./gradlew --no-daemon :android:testDebugUnitTest :android:assembleDebug

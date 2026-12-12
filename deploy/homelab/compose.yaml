@@ -1,0 +1,53 @@
+# Baldeddu TV for ARM64. Set the bind address and public URL in the adjacent .env file.
+name: baldeddu-tv
+x-update: &update
+  wud.watch: "true"
+  wud.watch.digest: "true"
+  wud.tag.include: "^latest$"
+  wud.trigger.dockercompose.baldeddutv.enabled: "true"
+services:
+  web:
+    image: ghcr.io/gorynickel9/baldeddu-tv-web:latest
+    labels: *update
+    restart: unless-stopped
+    ports:
+      - "${TUBEHAUS_PORT:-127.0.0.1:8080}:8080"
+    environment:
+      TUBEHAUS_AUTH: ${TUBEHAUS_AUTH:-auto}
+      TUBEHAUS_SERVER: server:3010
+    depends_on:
+      - server
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/p/health"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+  server:
+    image: ghcr.io/gorynickel9/baldeddu-tv:latest
+    labels: *update
+    init: true
+    restart: unless-stopped
+    environment:
+      HT_WARP: "0"
+      HT_PROXY: ${HT_PROXY:-}
+      HT_SUB_LANG: ${TUBEHAUS_SUB_LANG:-}
+      TUBEHAUS_AUTH: ${TUBEHAUS_AUTH:-}
+      HT_PUBLIC_URL: ${TUBEHAUS_URL:-http://localhost:8080}
+      HT_OIDC_ISSUER: ${TUBEHAUS_OIDC_ISSUER:-}
+      HT_OIDC_CLIENT_ID: ${TUBEHAUS_OIDC_CLIENT_ID:-}
+      HT_OIDC_CLIENT_SECRET: ${TUBEHAUS_OIDC_CLIENT_SECRET:-}
+      HT_OIDC_NAME: ${TUBEHAUS_OIDC_NAME:-}
+      HT_OIDC_ONLY: ${TUBEHAUS_OIDC_ONLY:-}
+    volumes:
+      - data:/data
+      - warp:/var/lib/cloudflare-warp
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3010/api/p/health', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+volumes:
+  data:
+  warp:

@@ -16,8 +16,8 @@ for img in "$server" "$web"; do
   test "$(docker image inspect -f '{{.Architecture}}' "$img")" = arm64
   test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$img")" = "$revision"
 done
-docker run -d --name "$net-api" --network "$net" --network-alias tubehaus -e HT_WARP=0 -e HT_AUTH=none -e TUBEHAUS_AUTH=none "$server" >/dev/null
-docker run -d --name "$net-web" --network "$net" -e TUBEHAUS_AUTH=none "$web" >/dev/null
+docker run -d --name "$net-api" --network "$net" --network-alias server -e HT_WARP=0 -e HT_AUTH=none -e TUBEHAUS_AUTH=none "$server" >/dev/null
+docker run -d --name "$net-web" --network "$net" -e TUBEHAUS_SERVER=server:3010 -e TUBEHAUS_AUTH=none "$web" >/dev/null
 for i in {1..45}; do
   if docker exec "$net-web" wget -qO- http://127.0.0.1:8080/api/p/health >/dev/null; then break; fi
   sleep 1
@@ -26,7 +26,7 @@ docker exec "$net-api" python3 -c 'import json,sys,urllib.request; h=json.load(u
 docker exec "$net-web" wget -qO- http://127.0.0.1:8080/api/p/health >/dev/null
 test "$(docker exec "$net-web" wget -qO- http://127.0.0.1:8080/y/homelab-revision.txt)" = "$revision"
 test "$(docker exec "$net-api" cat /app/homelab-revision)" = "$revision"
-for asset in i18n main watch core player pages shorts-preload personal home-mix takeout-history; do
+for asset in i18n main watch core player pages shorts-preload personal home-mix takeout-history audio-choice; do
   docker exec "$net-web" wget -qO- "http://127.0.0.1:8080/y/th-${revision:0:20}/$asset.js" >/dev/null
 done
 docker exec "$net-web" wget -qO- http://127.0.0.1:8080/y/manifest.webmanifest | grep -F '"name": "Baldeddu TV"'

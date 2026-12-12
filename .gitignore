@@ -22,3 +22,34 @@ web/y/local.js
 # your own changes to docker-compose.yml (Compose reads them on its own; git pull never touches them)
 docker-compose.override.yml
 compose.override.yaml
+
+# Android, common and desktop builds
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+# libmpv is downloaded separately (see README)
+desktop/resources/windows/*.dll
+*.jks
+*.keystore
+
+# JVM crash logs
+hs_err_pid*.log
+
+# made by CI on macOS from icon.png
+desktop/icon.icns
+
+# made by XcodeGen in CI (ios/app/project.yml)
+ios/app/TubeHaus.xcodeproj/
+
+# the app CI puts next to the Flatpak manifest
+packaging/flatpak/app/
+packaging/snap/app/
+desktop/resources/macos/
+*.p12
+*.dpapi
+*.apk
+*.aab

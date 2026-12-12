@@ -2,6 +2,16 @@ name: Check
 
 on:
   push:
+    paths:
+      - "web/**"
+      - "server/**"
+      - "deploy/**"
+      - "tests/**"
+      - "scripts/**"
+      - "Dockerfile*"
+      - "docker-compose.yml"
+      - ".github/workflows/check.yml"
+      - ".github/workflows/homelab.yml"
   pull_request:
 
 permissions:

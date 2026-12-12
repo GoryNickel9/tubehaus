@@ -1158,7 +1158,7 @@ export function settingsPage(page) {
       </div><input type="file" class="simpfile" hidden multiple accept=".json,.csv,.opml,.xml,.db,.txt,.html">`],
     ["about", "info", $t("면책 조항"), `
       <p class="sx-about">${esc($t("TubeHaus는 개인이 만든 무료 오픈소스 소프트웨어이고, 유튜브나 구글과 관계가 없어요. 영상을 저장하거나 배포하지 않고, 어떤 보증도 하지 않아요. 내려받은 영상은 본인이 보는 용도로만 쓰세요. 공유하거나 다시 올리는 건 그렇게 한 사람의 책임이에요. 사는 곳의 법과 연결하는 서비스의 약관에 맞게 써 주세요."))}
-      <a href="https://github.com/GoryNickel9/baldeddu-tv/tree/codex/homelab" target="_blank" rel="noopener">Baldeddu TV · AGPL-3.0</a> · <a href="https://github.com/biolend83/tubehaus#disclaimer" target="_blank" rel="noopener">${$t("전체 면책 조항 보기")} · TubeHaus</a></p>`],
+      <a href="https://github.com/GoryNickel9/baldeddu-tv/tree/main" target="_blank" rel="noopener">Baldeddu TV · AGPL-3.0</a> · <a href="https://github.com/biolend83/tubehaus#disclaimer" target="_blank" rel="noopener">${$t("전체 면책 조항 보기")} · TubeHaus</a></p>`],
   ];
   page.innerHTML = `<div class="settings sx">
     <aside class="sx-nav"><h2>${$t("설정")}</h2><nav>${sections.map(([id, ic, t]) => `<button data-go="${id}">${icon(ic)}<span>${t}</span></button>`).join("")}</nav></aside>

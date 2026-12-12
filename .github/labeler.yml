@@ -1,6 +1,6 @@
 translation:
   - changed-files:
-      - any-glob-to-any-file: "web/y/lang/**"
+      - any-glob-to-any-file: ["web/y/lang/**", "common/src/app/tubehaus/ui/Strings.kt"]
 server:
   - changed-files:
       - any-glob-to-any-file: "server/**"
@@ -19,3 +19,12 @@ ci:
 tv:
   - changed-files:
       - any-glob-to-any-file: "tv-apps/**"
+android:
+  - changed-files:
+      - any-glob-to-any-file: "android/**"
+desktop:
+  - changed-files:
+      - any-glob-to-any-file: "desktop/**"
+engine-check:
+  - changed-files:
+      - any-glob-to-any-file: ["common/src/app/tubehaus/engine/**", "common/jvm/**", "common/sabr/**", "common/ejs/**"]

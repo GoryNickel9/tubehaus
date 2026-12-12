@@ -4,6 +4,7 @@ import { $, $$, el, esc, icon, fmtTime, settings, toast, copy, localUrl, parseT,
 // a track's quality is its shorter side: 1080p is 1920 x 1080 and, on its side, 1080 x 1920
 const Q = (t) => (t.width && t.height ? Math.min(t.width, t.height) : t.height || 0);
 import { $t, LANG, LANGS, LOCALE } from "./i18n.js";
+import { preferredAudio } from "./audio-choice.js";
 import { sound } from "./sound.js";
 import { sha256Prefix } from "./sha256.js";
 import { installDashCapabilities } from "./dash-capabilities.js";
@@ -1411,8 +1412,7 @@ export class Player {
     const opts = this.audioOpts();
     if (opts.length < 2) return;
     const lang = settings[this.audioPref()] ?? settings.audioLang;
-    const want = (lang && opts.find((o) => o.lang.split("-")[0] === lang.split("-")[0] && !o.desc && !o.orig)) ||
-      opts.find((o) => o.orig);
+    const want = preferredAudio(opts, lang);
     if (want && this.curAudio()?.key !== want.key) this.pickAudio(want.key);
   }
 

@@ -1,6 +1,6 @@
 name: Engine check
 
-# Every day: the apps' YouTube engine (android-app branch) runs each of its calls against live
+# Every day: the apps' YouTube engine (main branch) runs each of its calls against live
 # YouTube: search, streams, dubs, captions, channels, comments, playlists, downloads. When YouTube
 # changes something and a call breaks, an issue is opened (or the open one gets a comment), so it
 # is fixed before many people notice. GitHub's runners are data-center addresses, which YouTube
@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: android-app
+          ref: main
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -115,7 +115,7 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           # the pull request needs "Allow GitHub Actions to create pull requests" in the repository's settings;
           # without it the issue links to the branch instead
-          pr=$(gh pr create --repo "$GITHUB_REPOSITORY" --base android-app --head "$branch" --title "clients.json: the player clients that work today" --body-file "$TH_REPAIR_REPORT" 2>/dev/null || true)
+          pr=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "clients.json: the player clients that work today" --body-file "$TH_REPAIR_REPORT" 2>/dev/null || true)
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the issue
@@ -135,7 +135,7 @@ jobs:
             const report = fs.existsSync(process.env.RUNNER_TEMP + "/repair.md") ? fs.readFileSync(process.env.RUNNER_TEMP + "/repair.md", "utf8").trim() : "";
             let repair = "";
             if (process.env.REPAIR === "rewritten") {
-              const where = process.env.REPAIR_PR || `${repo}/compare/android-app...${process.env.REPAIR_BRANCH}?expand=1`;
+              const where = process.env.REPAIR_PR || `${repo}/compare/main...${process.env.REPAIR_BRANCH}?expand=1`;
               repair = `\n\n**A repaired client list is ready:** ${where}\nWith it the whole check ${process.env.REPAIR_RECHECK === "pass" ? "passes again" : "still fails (see the run log), so more than the client list is broken"}.\n\n<details><summary>What the repair tool found</summary>\n\n${report}\n</details>`;
             } else if (process.env.REPAIR === "fine") {
               repair = "\n\nThe player clients in clients.json still work, so this is in the code: someone has to look.";
