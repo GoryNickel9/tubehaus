@@ -5,6 +5,7 @@ import { $t, LANG, LANGS, LOCALE } from "./i18n.js";
 import { sound } from "./sound.js";
 import { sha256Prefix } from "./sha256.js";
 import { installDashCapabilities } from "./dash-capabilities.js";
+import { shortResolution } from "./shorts-preload.js";
 import { SPEEDS, startRate, isPick, readPick } from "./speed.js";
 
 const isTouch = matchMedia("(pointer: coarse)").matches;
@@ -260,7 +261,7 @@ export class Player {
   }
 
   // ------------------------------------------------------------ load
-  async load(info, { start = 0, autoplay = true } = {}) {
+  async load(info, { start = 0, autoplay = true, preloads = null } = {}) {
     this.snd?.level(info.loudnessDb ?? NaN);
     this.rateLoading = true;   // loading resets the rate: no pick until this video's speed is set (below)
     this.root.classList.remove("held2x");   // and a hold for 2x ends: letting go doesn't put the old video's speed on this one
@@ -322,8 +323,24 @@ export class Player {
       // VOD: the server's own list (every quality, VP9 too); the companion's list (MP4 only, so up to 1080p
       // on many videos) only if that fails, e.g. on an older server
       const src = this.live ? info.hlsUrl.replace(/^https?:\/\/[^/]+/, "") : `/api/p/dash/${info.videoId}.mpd`;
+      const prepared = !this.live && preloads?.take(info.videoId, this.sp, this.capHeight());
       try {
-        await this.sp.load(src, this.live ? null : start || 0);
+        if (prepared) {
+          const { abr, streaming, abrFactory, preferredAudioLanguage } = this.sp.getConfiguration();
+          try {
+            await this.sp.load(prepared, 0);
+          } catch (err) {
+            if (err?.code === 7000 || this.info !== info) return;
+            await this.sp.load(src, 0);
+          } finally {
+            // Shaka adopts the preload configuration on load. Restore playback defaults.
+            if (this.info === info) this.sp.configure({
+              abrFactory, preferredAudioLanguage,
+              abr: { useNetworkInformation: abr.useNetworkInformation },
+              streaming: { segmentPrefetchLimit: streaming.segmentPrefetchLimit },
+            });
+          }
+        } else await this.sp.load(src, this.live ? null : start || 0);
       } catch (e) {
         if (e && e.code === 7000) return;   // interrupted by switching to another video
         if (this.live || this.info !== info) { this.onError(e); return; }
@@ -452,6 +469,8 @@ export class Player {
     // only tracks with the current audio (language and role: the original, a dub, audio description)
     return all.filter((t) => !a || audioKey(t) === audioKey(a));
   }
+  qualityHeight(t) { return this.mode === "shorts" ? shortResolution(t) : t.height; }
+  qualityLimit() { return this.mode === "shorts" ? Math.min(1080, SERVER_MAX_H) : SERVER_MAX_H; }
   heights() {
     const m = new Map();
     for (const t of this.tracks()) if (t.height) {
@@ -459,7 +478,8 @@ export class Player {
       if (!m.has(k) || (t.frameRate || 0) > (m.get(k).frameRate || 0)) m.set(k, t);
     }
     // above the operator's cap (HT_MAX_HEIGHT) isn't offered at all
-    return [...m.values()].filter((t) => t.height <= SERVER_MAX_H).sort((a, b) => b.height - a.height);
+    return [...m.values()].filter((t) => this.qualityHeight(t) <= this.qualityLimit())
+      .sort((a, b) => this.qualityHeight(b) - this.qualityHeight(a));
   }
   pickHeight(h) {
     // same height: 60 fps first -> a codec this device plays smoothly -> codecs that dropped frames last -> higher bitrate
@@ -485,9 +505,9 @@ export class Player {
   setQuality(h) {
     // choosing a quality above the cap in the menu lifts the cap
     const lim = this.sp.getConfiguration().abr.restrictions.maxHeight;
-    if (h > lim) this.sp.configure("abr.restrictions.maxHeight", SERVER_MAX_H);   // lift the user cap, never the server's
     const t = this.pickHeight(h);
     if (!t) return;
+    if (this.qualityHeight(t) > lim) this.sp.configure("abr.restrictions.maxHeight", this.qualityLimit());
     this.lockH = h;
     this.sp.configure({ abr: { enabled: false } });
     this.fitBuffer(t);
@@ -498,7 +518,10 @@ export class Player {
   // a quality picked in the player's menu becomes the preferred one (Settings), so the next videos keep it:
   // this video's best saves "best quality", a lower one is saved as the "up to" height of Settings' list
   rememberQuality(h) {
-    const top = this.heights()[0]?.height || 0, cap = settings.quality === "auto" || settings.quality === "max" ? Infinity : +settings.quality;
+    const choices = this.heights();
+    const top = choices.length ? this.qualityHeight(choices[0]) : 0;
+    const cap = settings.quality === "auto" || settings.quality === "max" ? Infinity : +settings.quality;
+    h = this.qualityHeight(choices.find((t) => t.height === h) || { height: h });
     if (h >= top) { if (top > cap) settings.quality = "auto"; return; }   // this video's best: a cap it was over goes, one it fits in stays
     settings.quality = String([144, 240, 360, 480, 720, 1080, 1440, 2160, 4320].find((x) => x >= h) || 4320);
   }
@@ -514,7 +537,7 @@ export class Player {
     this.sp.configure({ streaming: { bufferingGoal: goal, bufferBehind: behind } });
   }
   capHeight() {
-    return Math.min(SERVER_MAX_H, this.userCap());
+    return Math.min(this.qualityLimit(), this.userCap());
   }
   userCap() {
     // Default: always the best quality, on TVs too. A cap chosen in settings limits it; data saver means 480p or less.
@@ -525,8 +548,17 @@ export class Player {
   applyDefaultQuality() {
     // if the video has 60 fps, 60 fps comes first
     let cap = this.capHeight();
-    const hs = this.heights().filter((t) => t.height <= cap);
+    const hs = this.heights().filter((t) => this.qualityHeight(t) <= cap);
     if (!hs.length) { const all = this.heights(); if (all.length) this.setQuality(all[all.length - 1].height); return; }
+    if (this.mode === "shorts") {
+      // Keep the buffered codec at the target resolution instead of immediately replacing its bytes.
+      const current = this.curTrack();
+      if (current?.height === hs[0].height) {
+        this.lockH = current.height;
+        this.fitBuffer(current);
+      } else this.setQuality(hs[0].height);
+      return;
+    }
     const top = Math.max(...hs.map((t) => Math.round(t.frameRate || 0)));
     // Settings → Frame rate (#411): resolution first takes the highest height (60 fps at it, pickHeight)
     const h = settings.fpsPref === "res" ? hs[0].height : hs.find((t) => Math.round(t.frameRate || 0) >= top - 1).height;
@@ -591,7 +623,7 @@ export class Player {
   qLabel(t) {
     if (!t) return "";
     const fps = t.frameRate > 30 ? Math.round(t.frameRate) : "";
-    return `${t.height}p${fps}`;
+    return `${this.qualityHeight(t)}p${fps}`;
   }
   syncQualityLabel() {
     const t = this.curTrack();
@@ -1368,14 +1400,15 @@ export class Player {
     const best = ts.sort((a, b) => (Math.abs((a.height || 0) - h) - Math.abs((b.height || 0) - h)) ||
       ((b.videoCodec === cur?.videoCodec) - (a.videoCodec === cur?.videoCodec)) || fps(b) - fps(a) || b.bandwidth - a.bandwidth)[0];
     if (cur && best.id === cur.id) return;
-    this.sp.selectVariantTrack(best, true, 4);
+    this.sp.selectVariantTrack(best, true, this.mode === "shorts" ? 0 : 4);
     this.syncQualityLabel?.();
   }
   /** on load: the language picked last time if this video has it, else the original */
   startAudio() {
     const opts = this.audioOpts();
     if (opts.length < 2) return;
-    const want = (settings.audioLang && opts.find((o) => o.lang.split("-")[0] === settings.audioLang.split("-")[0] && !o.desc && !o.orig)) ||
+    const lang = this.mode === "shorts" ? settings.shortsAudioLang ?? settings.audioLang : settings.audioLang;
+    const want = (lang && opts.find((o) => o.lang.split("-")[0] === lang.split("-")[0] && !o.desc && !o.orig)) ||
       opts.find((o) => o.orig);
     if (want && this.curAudio()?.key !== want.key) this.pickAudio(want.key);
   }

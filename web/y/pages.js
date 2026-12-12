@@ -1,12 +1,13 @@
 // List pages: home, search, channel, playlist, subscriptions, history, you, trending, settings
 import { $, $$, el, esc, icon, api, lib, settings, local, toast, incognito, fmtTime, fmtViews, ago, thumb, normVideo, pickThumb, localUrl, safeHtml, linkify, dropCache, PUBLIC, GUEST, localLibrary, IPHONE, IPAD, siteName, KEEP, kept, modeReady, SERVER_SETTINGS, SERVER_VERSION, releaseUrl } from "./util.js";
-import { state, card, metaLine, chAvatar, channelCard, playlistCard, norm, remember, known, fillProgress, clearWatchedCache, infinite, avatar, subBtn, isSub, navigate, popup, mi, videoMenu, dialog, loadLib, setList, pageCleanup, renderGuideSubs, blockChannel, confirmDialog, refresh } from "./core.js";
+import { state, card, metaLine, chAvatar, channelCard, playlistCard, norm, remember, known, fillProgress, fetchPositions, getPos, clearWatchedCache, infinite, avatar, subBtn, isSub, navigate, popup, mi, videoMenu, dialog, loadLib, setList, pageCleanup, renderGuideSubs, blockChannel, confirmDialog, refresh } from "./core.js";
 import { SB_CATS } from "./player.js";
 import { SPEEDS } from "./speed.js";
 import { $t, LANG, LANGS, LOCALE, REGION, fmtShort, langLabel } from "./i18n.js";
 import { bgFallback } from "./avatars.js";
 import { LOCAL_SORTS, viewLimit, refineSearch, searchSourceSort } from "./search-filters.js";
 import { musicFilter, homeMusicFilter, withTimeout, serverHomeUsable, recRestart } from "./homerec.js";
+import { unseenHomeItems } from "./watched.js";
 import { watchState } from "./watch.js";
 
 const grid = (cls = "") => `<div class="vgrid ${cls}"></div>`;
@@ -42,6 +43,27 @@ const CHIP_SEARCH = {
   fashion: { q: $t("패션·뷰티"), date: "week", sort: "relevance" },
 };
 
+// One history index per Home visit, never stored across accounts. The regular history
+// endpoint only returns 200 rows per request. Takeout entries often have no position.
+async function homeHistory() {
+  if (PUBLIC) return new Set(localLibrary().hist.map((v) => v.id));
+  const data = await withTimeout(lib("export?format=invidious", { quiet: true }), 4000);
+  if (Array.isArray(data?.watch_history)) return new Set(data.watch_history);
+  const recent = await withTimeout(lib("hist?n=200", { quiet: true }), 2000);
+  return new Set(recent?.items?.map((v) => v.id));
+}
+
+function homeFilter() {
+  const history = homeHistory().catch(() => new Set());
+  const checked = new Set();
+  return async (items) => {
+    const ids = [...new Set(items.map((v) => v.id).filter((id) => id && !checked.has(id)))];
+    await fetchPositions(ids);
+    ids.forEach((id) => checked.add(id));
+    return unseenHomeItems(items, await history, getPos);
+  };
+}
+
 export async function home(page, m, alive) {
   // calm mode: the home screen is just your subscriptions, newest first
   const chip = settings.calm ? "recent" : new URLSearchParams(location.search).get("chip") || "all";
@@ -50,12 +72,15 @@ export async function home(page, m, alive) {
   const box = $(".vgrid", page);
   box.innerHTML = skel();
   await state.libReady;
+  if (!alive()) return;
+  const filter = chip === "watched" ? null : homeFilter();
+  if (filter) box.parentElement.dataset.homeUnseen = "";
   const later = [];   // parts filled in after the grid (the greeting's half-watched row, Shorts)
   let pool = [];
   let more = null;
   // a topic: YouTube's shelves for it; when the region has none (News in some countries) or the
   // server can't reach YouTube, the search or trending list below as before
-  if (CHIP_TOPIC[chip] && await topicShelves(box, CHIP_TOPIC[chip], alive)) return;
+  if (CHIP_TOPIC[chip] && await topicShelves(box, CHIP_TOPIC[chip], alive, filter)) return;
   if (chip === "all") {
     pool = await homeMix();
   } else if (chip === "recent") {
@@ -71,16 +96,19 @@ export async function home(page, m, alive) {
     let pg = 1;
     const q = (n) => `/api/v1/search?${new URLSearchParams({ q: p.q, type: "video", region: REGION, page: n, sort: p.sort, ...(p.date ? { date: p.date } : {}), ...(p.features ? { features: p.features } : {}) })}`;
     pool = norm(await api(q(1), { ttl: 300000 }));
-    more = async () => { const r = norm(await api(q(++pg), { ttl: 300000 })); append(box, r, "grid", ""); return r.length > 0; };
+    more = async () => {
+      const r = norm(await api(q(++pg), { ttl: 300000 }));
+      const part = await filter(r);
+      if (!alive()) return false;
+      append(box, part, "grid", "");
+      return r.length > 0;
+    };
   }
+  const hadItems = pool.length > 0;
+  if (!alive()) return;
+  if (filter && hadItems) pool = await filter(pool);
   if (!alive()) return;
   box.innerHTML = "";
-  if (!pool.length) {
-    box.outerHTML = chip === "recent" || chip === "all"
-      ? empty("subs", $t("구독한 채널이 없어서 보여줄 영상이 아직 없어요. 검색해서 마음에 드는 채널을 구독해 보세요."), `<a class="pill" href="/feed/channels" data-nav>${$t("구독 가져오기")}</a>`)
-      : empty("info", $t("영상이 없어요"));
-    return;
-  }
   // TubeHaus 1.5: today's picks large across the top, then the rest as before
   if (chip === "all" && !settings.calm && document.documentElement.dataset.look === "2" && !document.documentElement.classList.contains("tv")) {
     const { hero } = await import("./hero.js");
@@ -90,9 +118,15 @@ export async function home(page, m, alive) {
   // render a bit more on every scroll instead of everything at once
   let i = 0;
   const step = () => { const part = pool.slice(i, i + 24); i += 24; append(box, part, "grid", ""); return i < pool.length; };
-  step();
-  infinite(box, async () => (i < pool.length ? step() : more ? more() : false));
-  if (chip === "all" && !settings.calm && !settings.hideShorts && settings.homeShorts !== false) later.push(shortsShelf($(".shorts-shelf", page)));
+  if (pool.length || (hadItems && more)) {
+    step();
+    infinite(box, async () => (i < pool.length ? step() : more ? more() : false));
+  } else {
+    box.outerHTML = !hadItems && (chip === "all" || chip === "recent") && !Object.keys(state.lib.subs).length
+      ? empty("subs", $t("구독한 채널이 없어서 보여줄 영상이 아직 없어요. 검색해서 마음에 드는 채널을 구독해 보세요."), `<a class="pill" href="/feed/channels" data-nav>${$t("구독 가져오기")}</a>`)
+      : empty("info", $t("영상이 없어요"));
+  }
+  if (chip === "all" && !settings.calm && !settings.hideShorts && settings.homeShorts !== false) later.push(shortsShelf($(".shorts-shelf", page), filter, alive));
   return { settled: Promise.allSettled(later) };   // for refresh(): the parts that fill in after this
 }
 
@@ -102,11 +136,11 @@ export function refreshHome() {
   return refresh();
 }
 
-export async function topicShelves(box, key, alive) {
+export async function topicShelves(box, key, alive, filter = null) {
   let d;
   try { d = await lib(`topic?key=${key}&region=${REGION}&hl=${LANG}`, { ttl: 900000, quiet: true }); } catch { return false; }
   if (!alive()) return true;
-  const shelves = (d.shelves || []).map((s) => {
+  let shelves = (d.shelves || []).map((s) => {
     const items = s.items || [];
     const vids = norm(items.filter((x) => x.type === "video"));
     const byId = new Map(vids.map((v) => [v.id, v]));
@@ -114,6 +148,13 @@ export async function topicShelves(box, key, alive) {
     return { title: s.title, list: items.map((x) => (x.type === "playlist" ? { pl: x } : byId.get(x.videoId))).filter(Boolean) };
   }).filter((s) => s.list.length);
   if (!shelves.length) return false;
+  if (filter) {
+    const keep = new Set(await filter(shelves.flatMap((s) => s.list)));
+    if (!alive()) return true;
+    for (const shelf of shelves) shelf.list = shelf.list.filter((v) => keep.has(v));
+    shelves = shelves.filter((s) => s.list.length);
+    if (!shelves.length) return false;
+  }
   const SHOW = 8;   // two rows of a wide window; the rest behind "N more"
   const cardOf = (x) => (x.pl ? playlistCard(x.pl) : card(x, x.short ? "short" : "grid"));
   const wrap = el(`<div class="topic"></div>`);
@@ -184,7 +225,7 @@ async function homeMix() {
     // Home, which otherwise looked the same on every visit (Discord: "the home page never updates for guests")
     shuffle(norm(trendVal || [])),
     feedItems.filter((v) => Date.now() / 1000 - v.published >= 7 * 86400),
-  ].map((p) => p.filter((v) => !watched.has(v.id)));
+  ];  // the final Home filter also respects partial playback
   // a channel whose recent uploads are mostly songs is a music channel: its other videos go too
   if (S.homeMusic === false) pools.forEach((p, k) => { pools[k] = musicFilter(p, feedItems); });
   const out = [], seen = new Set();
@@ -204,18 +245,24 @@ async function homeMix() {
   return out;
 }
 
-async function shortsShelf(box) {
+async function shortsShelf(box, filter, alive) {
   try {
     const f = await lib("feed", { ttl: 120000 });
     let list = [];
     try { list = norm((await lib(`shorts/next?n=12&region=${REGION}`, { quiet: true })).items).map((v) => ({ ...v, short: true })); } catch { }
-    if (list.length < 6) list = [...new Map(list.concat(feedNorm(f.items.filter((x) => x.short))).map((v) => [v.id, v])).values()].slice(0, 12);
+    list = await filter(list);
+    if (list.length < 6) {
+      const feed = await filter(feedNorm(f.items.filter((x) => x.short)));
+      list = [...new Map(list.concat(feed).map((v) => [v.id, v])).values()].slice(0, 12);
+    }
     if (list.length < 6) {
       const s = norm(await api(`/api/v1/search?q=%23shorts&type=video&duration=short&region=${REGION}&sort=views&date=week`, { ttl: 600000 }));
-      list = list.concat(s.map((v) => ({ ...v, short: true }))).slice(0, 12);
+      const extra = (await filter(s)).map((v) => ({ ...v, short: true }));
+      list = [...new Map(list.concat(extra).map((v) => [v.id, v])).values()].slice(0, 12);
       remember(list);
     }
-    if (!list.length) return;
+    if (!alive() || !list.length) return;
+    box.dataset.homeUnseen = "";
     box.hidden = false;
     box.innerHTML = `<div class="shelf-h">${icon("shorts", "red")}<b>Shorts</b></div><div class="shorts-row">${list.map((v) => card(v, "short")).join("")}</div>`;
     fillProgress(box);

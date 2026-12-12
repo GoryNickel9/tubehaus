@@ -1,8 +1,10 @@
 // Watch page, Shorts, mini player
 import { $, $$, el, esc, icon, api, lib, settings, toast, fmtTime, fmtViews, fmtCount, ago, epoch, exactTime, thumb, normVideo, metaOf, pickThumb, fmtSubs, safeHtml, linkify, parseT, copy, PUBLIC, siteName, incognito } from "./util.js";
 import { videoInfo, videoInfoFast, prefetch, player, state, card, norm, remember, known, fillProgress, infinite, avatar, subBtn, navigate, videoMenu, shareDialog, saveDialog, downloadDialog, keysDialog, setList, inList, queue, setPosCache, hasPos, ensurePos, posToken, applyPosFetched, getPos, isWatched, setWatched, onWatchedChange, pageCleanup, popup, syncWatchedMenuItem, mi } from "./core.js";
+import { WATCHED_RATIO } from "./watched.js";
 import { loadPlaylist } from "./pages.js";
-import { capText } from "./player.js";
+import { capText, TV_DEVICE } from "./player.js";
+import { ShortPreloads, ShortLookahead, MAX_SHORTS_AHEAD } from "./shorts-preload.js";
 import { $t, LANG, LOCALE, REGION } from "./i18n.js";
 import { recOn, recTick, recDoneOnHide } from "./homerec.js";
 import { videoAspect } from "./video-aspect.js";
@@ -16,7 +18,7 @@ const W = {
   sentMeta: false,
   lastSave: 0,
   unwatchedAt: null,
-  watchedLocked: false,
+  watchedLocked: false, shortReady: false,
   watchedSession: new Set(),
   sigId: null, sigT: 0, sigAt: 0, sigSent: false, sigOn: false,   // this viewing, for the account's recommendations
 };
@@ -36,16 +38,23 @@ onWatchedChange(applyActiveWatchedGuard);
 function saveProgress(force) {
   const v = player.video;
   if (!W.id || !W.v || player.live || player.info?.videoId !== W.id || W.v.id !== W.id || incognito.on) return;
+  const short = player.mode === "shorts";
+  // A pause during a source change still belongs to the previous slide.
+  if (short && (!W.shortReady || isWatched(W.id))) return;
   const now = Date.now();
   if (!force && now - W.lastSave < 9000) return;
-  const t = Math.floor(v.currentTime), len = Math.floor(v.duration || W.v.len || 0);
+  const len = Math.floor(v.duration || W.v.len || 0);
+  // Looping Shorts have no ended event. Do not let the next lap undo completion.
+  const complete = short && len > 0 && v.duration > 0 && v.currentTime / v.duration > WATCHED_RATIO;
+  const t = complete ? len : Math.floor(v.currentTime);
   if (W.watchedLocked) return;
   if (W.unwatchedAt != null) {
     if (force === "beacon" || Math.abs(t - W.unwatchedAt) < 3) return;
     W.unwatchedAt = null;
   }
   W.lastSave = now;
-  if (t < 3 && !W.sentMeta) return;
+  if (t < 3 && !W.sentMeta && !complete) return;
+  if (complete) W.watchedLocked = true;
   setPosCache(W.id, t, len);
   const body = { id: W.id, t, len };
   if (!W.sentMeta) { body.meta = metaOf(W.v); W.sentMeta = true; }
@@ -814,6 +823,51 @@ function commentHtml(c, reply = false) {
 }
 
 // ---------------------------------------------------------------- Shorts
+// Keep the native picker accessible to touch and keyboard users. The video element
+// moves between slides, so both late track events and listeners belong to one load.
+function shortAudioPicker(media, current, warm) {
+  const ui = el(`<label class="ss-audio" style="position:absolute;top:12px;right:12px;z-index:20;display:none;align-items:center;gap:6px;border-radius:20px;height:40px;padding:0 12px;color:white;background:rgba(0,0,0,.68);font-weight:600">
+    ${icon("audio")}<span></span>
+    <select aria-label="${esc($t("오디오 트랙"))}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px"></select>
+  </label>`);
+  const select = $("select", ui);
+  const code = $("span", ui);
+  const target = player.native ? player.video.audioTracks : player.sp;
+  const events = player.native ? ["change", "addtrack", "removetrack"] : ["trackschanged", "variantchanged", "adaptation"];
+  const sync = () => {
+    if (!current()) return;
+    const opts = player.audioOpts();
+    ui.style.display = opts.length > 1 ? "flex" : "none";
+    if (opts.length < 2) return;
+    if (select.length !== opts.length || opts.some((o, i) => select.options[i].value !== o.key)) {
+      select.replaceChildren(...opts.map((o) => new Option(o.label, o.key)));
+    }
+    const active = player.curAudio() || opts[0];
+    select.value = active.key;
+    ui.title = $t("오디오 트랙") + " · " + active.label;
+    code.textContent = active.lang.split("-")[0].toUpperCase();
+  };
+  select.onfocus = () => { ui.style.outline = "2px solid white"; };
+  select.onblur = () => { ui.style.outline = ""; };
+  select.onchange = () => {
+    if (!current()) return;
+    const pick = player.audioOpts().find((o) => o.key === select.value);
+    if (!pick) return;
+    player.pickAudio(pick.key);
+    if (!pick.desc) settings.shortsAudioLang = pick.orig ? "" : pick.lang;
+    select.blur();
+    sync();
+    warm();
+  };
+  media.append(ui);
+  for (const event of events) target?.addEventListener?.(event, sync);
+  sync();
+  return () => {
+    for (const event of events) target?.removeEventListener?.(event, sync);
+    ui.remove();
+  };
+}
+
 export async function shorts(page, m, alive) {
   const first = m[1];
   if (player.mode === "mini" || (player.info && state.route !== "watch")) stopPlayer();
@@ -826,10 +880,18 @@ export async function shorts(page, m, alive) {
   if (i0 < 0) { ids = [first, ...ids.filter((x) => x !== first)]; i0 = 0; }
   ids = ids.slice(i0);
   const slides = new Map();
+  const lookahead = new ShortLookahead();
+  let started = false, applied = 0, stallTimer;
+  const preloads = new ShortPreloads(videoInfo, (ms) => {
+    lookahead.sample(ms, performance.now());
+    syncDepth();
+  });
   // what this viewing tells the recommender: seconds watched (loops count), like / dislike
   let watched = 0, lastT = 0, cur = null;
   const onTime = () => {
+    syncDepth();
     const t = player.video.currentTime, dt = t - lastT;
+    if (cur && cur.id === W.id && !W.watchedLocked && t / player.video.duration > WATCHED_RATIO) saveProgress(true);
     if (dt > 0 && dt < 1.5) watched += dt;
     lastT = t;
   };
@@ -880,7 +942,7 @@ export async function shorts(page, m, alive) {
     sc.append(s);
     io.observe(s);
   };
-  let loadingMore = false, active = null;
+  let loadingMore = false, active = null, removeAudio = null, loadSeq = 0;
   const moreShorts = async () => {
     if (loadingMore) return;
     loadingMore = true;
@@ -901,18 +963,83 @@ export async function shorts(page, m, alive) {
     // (once its own answer is in, as below, so they don't hold it up)
     if (active && W.id === active.dataset.id) prefetchNext(W.id);
   };
+  const nextIds = (id, count) => {
+    const nx = [...slides.keys()], at = nx.indexOf(id);
+    return at < 0 ? [] : nx.slice(at + 1, at + 1 + count);
+  };
+  const connection = navigator.connection;
+  const depth = () => lookahead.depth(performance.now(), connection,
+    settings.dataSaver || TV_DEVICE || document.hidden || navigator.onLine === false);
+  const showing = (id) => alive() && id && player.info?.videoId === id && player.mode === "shorts";
+  const warm = () => {
+    const id = active?.dataset.id;
+    if (!showing(id) || !started || player.native || player.live) return;
+    const count = depth();
+    const next = nextIds(id, count);
+    if (player.video.paused || player.video.readyState < 3) {
+      preloads.retain(next);
+      return;
+    }
+    applied = count;
+    preloads.warm(player.sp, next, player.capHeight(), count, settings.shortsAudioLang ?? settings.audioLang);
+  };
+  const syncDepth = () => {
+    if (started && !player.live && !player.native && applied !== depth()) warm();
+  };
+  const onPlaying = () => {
+    if (!showing(active?.dataset.id)) return;
+    clearTimeout(stallTimer);
+    started = true;
+    warm();
+  };
+  const onWaiting = () => {
+    if (!started || player.video.seeking || player.video.paused) return;
+    clearTimeout(stallTimer);
+    // Ignore brief decoder transitions and the initial wait at every swipe.
+    stallTimer = setTimeout(() => {
+      if (!started || !showing(active?.dataset.id) || player.video.paused ||
+          player.video.seeking || player.video.readyState >= 3) return;
+      lookahead.slow(performance.now());
+      warm();
+    }, 600);
+  };
+  const changed = () => {
+    if (depth() === 0) preloads.clear();
+    else warm();
+  };
+  player.video.addEventListener("playing", onPlaying);
+  player.video.addEventListener("waiting", onWaiting);
+  connection?.addEventListener?.("change", changed);
+  document.addEventListener("visibilitychange", changed);
+  addEventListener("online", changed);
+  addEventListener("offline", changed);
   const prefetchNext = (id) => {
-    const nx = [...slides.keys()];
-    nx.slice(nx.indexOf(id) + 1, nx.indexOf(id) + 3).forEach(prefetch);
+    if (!alive() || active?.dataset.id !== id) return;
+    // Keep metadata lookups bounded until actual playback has started.
+    const metadata = TV_DEVICE && !settings.dataSaver && !connection?.saveData ? 2 : Math.min(2, depth());
+    nextIds(id, metadata).forEach(prefetch);
+    warm();
   };
   const io = new IntersectionObserver((es) => {
     for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.6) activate(e.target);
   }, { root: sc, threshold: [0.6] });
   async function activate(s) {
     if (active === s) return;
+    const seq = ++loadSeq;
+    removeAudio?.();
+    removeAudio = null;
+    if (cur) saveProgress(true);
+    W.shortReady = false;
     report();
     active = s;
     const id = s.dataset.id;
+    started = false;
+    clearTimeout(stallTimer);
+    const all = [...slides.keys()];
+    const index = all.indexOf(id);
+    lookahead.visit(index, performance.now());
+    const count = depth();
+    preloads.retain(count ? [id, ...nextIds(id, count)] : []);
     history.replaceState(history.state, "", `/shorts/${id}`);
     const media = s.querySelector(".ss-media");
     player.mode = "shorts";
@@ -920,8 +1047,7 @@ export async function shorts(page, m, alive) {
     player.root.classList.remove("mini", "theater");
     media.prepend(player.root);   // before the volume control, which shows with the player's controls (app.css)
     player.video.loop = true;
-    const all = [...slides.keys()];
-    if (all.indexOf(id) > all.length - 4) moreShorts();
+    if (all.length - index - 1 < MAX_SHORTS_AHEAD) moreShorts();
     let info, full;
     try {
       // as on the watch page: the full answer when it is here already (prefetched), else the quick one, so the
@@ -929,13 +1055,16 @@ export async function shorts(page, m, alive) {
       full = videoInfo(id);
       info = await Promise.race([full, videoInfoFast(id).then((f) => (f && !f.error ? f : full), () => full)]);
     } catch (e) { player.showErr(e.message); return; }
-    // prefetch the next 2 Shorts
+    if (!alive() || seq !== loadSeq) return;
     prefetchNext(id);
-    if (active !== s) return;
     flushRecSig();   // a regular video that played until now
     W.id = id; W.info = info; W.v = remember([normVideo(info)])[0]; W.sentMeta = false; W.lastSave = 0; W.unwatchedAt = null; W.watchedLocked = false; W.pl = null;
     player.next = null; player.hasPrev = false;
-    await player.load(info, { start: 0 });
+    await player.load(info, { start: 0, preloads });
+    if (!alive() || seq !== loadSeq) return;
+    W.shortReady = true;
+    removeAudio = shortAudioPicker(media, () => seq === loadSeq && showing(id), warm);
+    warm();
     if (!hasPos(id)) ensurePos(id);
     player.video.loop = true;
     watched = 0; lastT = 0; cur = { id, info };
@@ -981,19 +1110,33 @@ export async function shorts(page, m, alive) {
   $(".up", page).onclick = () => go(-1);
   $(".down", page).onclick = () => go(1);
   const onKey = (e) => {
-    if (e.target.closest("input,textarea")) return;
+    if (e.target.closest("input,textarea,select")) return;
     if (e.key === "ArrowDown") { e.preventDefault(); go(1); }
     if (e.key === "ArrowUp") { e.preventDefault(); go(-1); }
   };
   addEventListener("keydown", onKey, true);
   pageCleanup.push(() => {
+    ++loadSeq;
+    removeAudio?.();
     report();
+    active = null;
+    started = false;
+    clearTimeout(stallTimer);
+    player.video.removeEventListener("playing", onPlaying);
+    player.video.removeEventListener("waiting", onWaiting);
+    connection?.removeEventListener?.("change", changed);
+    document.removeEventListener("visibilitychange", changed);
+    removeEventListener("online", changed);
+    removeEventListener("offline", changed);
+    preloads.clear();
     player.video.removeEventListener("timeupdate", onTime);
     player.video.removeEventListener("volumechange", onVolume);
     removeEventListener("keydown", onKey, true);
     io.disconnect();
-    saveProgress(true);
     player.video.loop = false;
     stopPlayer();
+    W.shortReady = false;
+    // Drop Shaka's references to managers consumed during this Shorts session.
+    player.sp?.destroyAllPreloads?.().catch(() => {});
   });
 }
