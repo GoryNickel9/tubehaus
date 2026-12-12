@@ -2,6 +2,17 @@ import vm from "node:vm";
 // YouTube's BotGuard in JSDOM, as YouTube's page runs it: the home page's challenge, BotGuard's answer bound
 // to it, sent to att/log, which hands back the integrity token. Used by sabr.mjs.
 import { JSDOM, WebPoMinter, parseLooseJSON } from "./vendor.mjs";
+// the browser's language and region follow the server's own settings (HT_HL, HT_REGION), as its other
+// requests to YouTube do: a page in Korean from an American address would stand out. With no HT_HL, the
+// region's main language
+const GL = (Deno.env.get("HT_REGION") || "US").toUpperCase();
+const REGION_LANG = { KR: "ko", JP: "ja", CN: "zh", TW: "zh", HK: "zh", VN: "vi", TH: "th", ID: "id", IN: "hi", TR: "tr", RU: "ru", UA: "uk",
+  PL: "pl", DE: "de", AT: "de", CH: "de", FR: "fr", BE: "fr", ES: "es", MX: "es", AR: "es", CO: "es", CL: "es", PE: "es", BR: "pt", PT: "pt",
+  IT: "it", NL: "nl", SE: "sv", NO: "no", DK: "da", FI: "fi", CZ: "cs", GR: "el", HU: "hu", RO: "ro", IL: "he", SA: "ar", AE: "ar", EG: "ar", BD: "bn" };
+const HL = (Deno.env.get("HT_HL") || REGION_LANG[GL] || "en").split(/[-_]/)[0].toLowerCase();
+// what Chrome sends for it: "ko-KR,ko;q=0.9" (English alone for an English one)
+const ACCEPT_LANG = HL === "en" && GL === "US" ? "en-US,en;q=0.9" : `${HL}-${GL},${HL};q=0.9`;
+const LANGS = HL === "en" && GL === "US" ? ["en-US", "en"] : [`${HL}-${GL}`, HL];
 
 // On an ARM processor a NaN made by arithmetic has its sign bit clear; on x86 (where a Windows browser runs)
 // it is set. BotGuard writes NaNs into float arrays and reads the bytes, and with the ARM ones YouTube keeps
@@ -47,7 +58,7 @@ async function asX86(f) { x86NanOn(); try { return await f(); } finally { x86Nan
 
 async function fetchPage(UA) {
   // SOCS: the cookie consent already answered (no answer: a redirect to consent.youtube.com, round and round)
-  const html = await (await fetch("https://www.youtube.com", { headers: { accept: "*/*", "accept-language": "ko", "user-agent": UA, cookie: "SOCS=CAI" } })).text();
+  const html = await (await fetch("https://www.youtube.com", { headers: { accept: "*/*", "accept-language": ACCEPT_LANG, "user-agent": UA, cookie: "SOCS=CAI" } })).text();
   const at = html.match(/window\.ytAtN\(\s*({[\s\S]*?})\s*\)/);
   if (!at) throw new Error("no BotGuard challenge on YouTube's home page");
   let R = parseLooseJSON(at[1]).R; if (typeof R === "string") R = JSON.parse(R);
@@ -118,7 +129,7 @@ function browserLike(w, UA, top = true) {
   const mimeTypes = mk(w.MimeTypeArray ? w.MimeTypeArray.prototype : Object.prototype, { length: 2, item: (i) => mimes[i] || null, namedItem: (n) => mimes.find((m) => m.type === n) || null });
   mimes.forEach((m, i) => Object.defineProperty(mimeTypes, i, { value: m, enumerable: true }));
   const connection = { effectiveType: "4g", rtt: 50, downlink: 10, saveData: false, onchange: null, addEventListener() {}, removeEventListener() {} };
-  const vals = { userAgent: UA, appVersion: UA.replace(/^Mozilla\//, ""), platform: "Win32", vendor: "Google Inc.", language: "ko", languages: Object.freeze(["ko"]),
+  const vals = { userAgent: UA, appVersion: UA.replace(/^Mozilla\//, ""), platform: "Win32", vendor: "Google Inc.", language: LANGS[0], languages: Object.freeze(LANGS.slice()),
     hardwareConcurrency: 8, deviceMemory: 8, maxTouchPoints: 0, webdriver: false, doNotTrack: null, cookieEnabled: true, pdfViewerEnabled: true,
     plugins, mimeTypes, connection, userActivation: { hasBeenActive: false, isActive: false },
     userAgentData: { brands: [{ brand: "Google Chrome", version: ver.split(".")[0] }, { brand: "Chromium", version: ver.split(".")[0] }, { brand: "Not_A Brand", version: "24" }], mobile: false, platform: "Windows" } };
@@ -275,14 +286,14 @@ function pageLike(w, html) {
 // what Chrome sends with every request (client hints included)
 function chromeHeaders(UA) {
   const v = (UA.match(/Chrome\/(\d+)/) || [])[1] || "156";
-  return { "User-Agent": UA, accept: "*/*", "accept-language": "ko", "sec-ch-ua": `"Google Chrome";v="${v}", "Chromium";v="${v}", "Not_A Brand";v="24"`,
+  return { "User-Agent": UA, accept: "*/*", "accept-language": ACCEPT_LANG, "sec-ch-ua": `"Google Chrome";v="${v}", "Chromium";v="${v}", "Not_A Brand";v="24"`,
     "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": '"Windows"', priority: "u=1, i" };
 }
 // the Chrome every answer is made as: the version whose window chrome-globals.json is taken from
 const CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
 export async function jsdomBotGuard(UA, page) {
   UA = CHROME_UA;
-  const dom = new JSDOM('<!DOCTYPE html><html lang="ko"><head><title></title></head><body></body></html>',
+  const dom = new JSDOM(`<!DOCTYPE html><html lang="${HL}"><head><title></title></head><body></body></html>`,
     { url: "https://www.youtube.com/", referrer: "https://www.youtube.com/", userAgent: UA, pretendToBeVisual: true });
   const { html, R, js } = page || await fetchPage(UA);
   const i = html.indexOf("ytcfg.set({");
@@ -310,7 +321,7 @@ export async function jsdomBotGuard(UA, page) {
   const j = await (await fetch("https://www.youtube.com/youtubei/v1/att/log?prettyPrint=false", { method: "POST",
     headers: { ...chromeHeaders(UA), "Content-Type": "application/json", Origin: "https://www.youtube.com", Referer: "https://www.youtube.com/",
       "X-Goog-Visitor-Id": vd, "X-Youtube-Client-Name": "1", "X-Youtube-Client-Version": ver, "sec-fetch-dest": "empty", "sec-fetch-mode": "same-origin", "sec-fetch-site": "same-origin" },
-    body: JSON.stringify({ context: { client: { hl: "ko", gl: "KR", visitorData: vd, userAgent: UA, clientName: "WEB", clientVersion: ver, platform: "DESKTOP" } },
+    body: JSON.stringify({ context: { client: { hl: HL, gl: GL, visitorData: vd, userAgent: UA, clientName: "WEB", clientVersion: ver, platform: "DESKTOP" } },
       challenge, engagementType: "ENGAGEMENT_TYPE_INTEGRITY_GENERATION", webResponse: resp, returnIntegrityToken: true }) })).json();
   const t = j.integrityToken;
   if (!t || !t.integrityToken) throw new Error("no integrity token from att/log");
@@ -322,7 +333,63 @@ export async function jsdomBotGuard(UA, page) {
 // video). An untrusted one is asked for again, up to 40 times (the home page fetched again every 4), and
 // failing that the smallest is used.
 const bytes = (s) => atob(s.replace(/-/g, "+").replace(/_/g, "/")).length;
+// one run on a home page fetched before; for bgproc.mjs
+export const jsdomOnce = (page) => asX86(() => jsdomBotGuard(CHROME_UA, page));
+export async function mintFrom({ t, out }) {
+  const w = await asX86(() => WebPoMinter.create({ integrityToken: t.integrityToken, estimatedTtlSecs: t.estimatedTtlSecs, mintRefreshThreshold: t.mintRefreshThreshold }, out));
+  return { mintAsWebsafeString: (id) => asX86(() => w.mintAsWebsafeString(id)), mint: (id) => asX86(() => w.mint(id)) };
+}
+export { bytes };
+
+// A trusted token can take a dozen runs, one after another half a second each. Three processes try at once
+// (HT_SABR_PAR), the first trusted one is kept and mints; the others stop. Without them (no subprocesses
+// allowed), one run after another in this process as before.
+const PAR = Math.max(1, +(Deno.env.get("HT_SABR_PAR") || 3));
+// The smaller the token, the more YouTube trusts it (a browser's is about 62): the processes go on for a
+// while for one this small (HT_SABR_WANT, e.g. 63; 65 by default: a smaller one did not get YouTube's caption translations
+// past a data centre address either), then take the best trusted one they have
+const WANT = +(Deno.env.get("HT_SABR_WANT") || 65), WAIT = 10e3;
+async function parallelMinter(log) {
+  const page = await fetchPage(CHROME_UA);
+  const me = new URL(import.meta.url), script = new URL("./bgproc.mjs", me);
+  const procs = [...Array(PAR)].map(() => {
+    const c = new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--quiet", script.href], stdin: "piped", stdout: "piped", stderr: "null" }).spawn();
+    const w = c.stdin.getWriter(), enc = new TextEncoder();
+    const send = (o) => w.write(enc.encode(JSON.stringify(o) + "\n"));
+    const r = c.stdout.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    const read = async () => { for (;;) { const i = buf.indexOf("\n"); if (i >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); return JSON.parse(l); } const { value, done } = await r.read(); if (done) throw new Error("BotGuard process ended"); buf += value; } };
+    send({ page, tries: Math.ceil(60 / PAR), want: WANT, until: Date.now() + WAIT });
+    return { c, send, read, first: read() };
+  });
+  // the first answer as small as wanted; else, once all have answered, the smallest
+  const t0 = Date.now();
+  const win = await new Promise((done) => {
+    let left = procs.length, best = null;
+    for (const p of procs) p.first.then((a) => {
+      p.size = a.size; p.ttl = a.ttl;
+      if (a.size && a.size <= WANT) return done(p);
+      if (a.size && (!best || a.size < best.size)) best = p;
+      if (--left === 0) done(best);
+    }, () => { if (--left === 0) done(best); });
+  });
+  for (const p of procs) if (p !== win) { try { p.c.kill(); } catch { /* gone */ } }
+  if (!win) throw new Error("no BotGuard answer from " + PAR + " processes");
+  win.send({ win: true });
+  log((win.size <= 65 ? "trusted" : "no trusted") + " integrity token (" + win.size + " bytes) from " + PAR + " at once in " + (Date.now() - t0) + " ms");
+  let id = 0; const waiting = new Map();
+  (async () => { try { for (;;) { const a = await win.read(); const w = waiting.get(a.id); waiting.delete(a.id); if (w) a.err ? w[1](new Error(a.err)) : w[0](a.tok); } }
+    catch (e) { for (const w of waiting.values()) w[1](e); waiting.clear(); } })();
+  const mintStr = (vid) => new Promise((ok, no) => { const k = ++id; waiting.set(k, [ok, no]); win.send({ id: k, vid }).catch(no); });
+  const m = { mintAsWebsafeString: mintStr, mint: async (vid) => Uint8Array.from(atob((await mintStr(vid)).replace(/-/g, "+").replace(/_/g, "/")), (x) => x.charCodeAt(0)) };
+  return { m, ttl: (win.ttl || 3600) * 1000, trusted: win.size <= 65 };
+}
+
 export async function makeJsdomMinter(UA, log = () => {}) {
+  if (PAR > 1) {
+    try { return await parallelMinter(log); }
+    catch (e) { log("parallel BotGuard: " + (e.message || e) + "; one at a time"); }
+  }
   UA = CHROME_UA;
   let best = null, page = null, n = 0;
   for (; n < 40; n++) {
@@ -334,8 +401,6 @@ export async function makeJsdomMinter(UA, log = () => {}) {
   }
   if (best.size > 65) log("no trusted integrity token in " + n + " tries (" + best.size + " bytes)");
   else if (n) log("trusted integrity token after " + (n + 1) + " tries");
-  const { t, out } = best;
-  const w = await asX86(() => WebPoMinter.create({ integrityToken: t.integrityToken, estimatedTtlSecs: t.estimatedTtlSecs, mintRefreshThreshold: t.mintRefreshThreshold }, out));
-  const m = { mintAsWebsafeString: (id) => asX86(() => w.mintAsWebsafeString(id)), mint: (id) => asX86(() => w.mint(id)) };
-  return { m, ttl: (t.estimatedTtlSecs || 3600) * 1000, trusted: best.size <= 65 };
+  const { m } = { m: await mintFrom(best) };
+  return { m, ttl: (best.t.estimatedTtlSecs || 3600) * 1000, trusted: best.size <= 65 };
 }
