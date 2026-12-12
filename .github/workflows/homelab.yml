@@ -1,4 +1,4 @@
-name: TubeHaus ARM64
+name: Baldeddu TV ARM64
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +12,7 @@ on:
     types: [completed]
     branches: ["codex/homelab"]
 concurrency:
-  group: tubehaus-arm64
+  group: baldeddu-tv-arm64
   cancel-in-progress: false
 permissions:
   contents: read
@@ -20,7 +20,7 @@ permissions:
 jobs:
   release:
     if: >-
-      github.repository == 'GoryNickel9/tubehaus' && github.ref == 'refs/heads/main' &&
+      github.repository == 'GoryNickel9/baldeddu-tv' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
@@ -73,7 +73,7 @@ jobs:
           args=(--build-arg "HOMELAB_VERSION=$VERSION" --build-arg "REVISION=$REV"
                 --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
                 --label "org.opencontainers.image.revision=$REV"
-                --label "org.opencontainers.image.version=$VERSION-homelab"
+                --label "org.opencontainers.image.version=1.0.0"
                 --label "org.opencontainers.image.licenses=AGPL-3.0")
           docker build "${args[@]}" -f Dockerfile -t "local/server:$REV" .
           docker build "${args[@]}" -f Dockerfile.web -t "local/web:$REV" .
@@ -88,7 +88,7 @@ jobs:
           set -euo pipefail
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          img=ghcr.io/gorynickel9/tubehaus
+          img=ghcr.io/gorynickel9/baldeddu-tv
           docker tag "local/server:$REV" "$img:$REV"
           docker tag "local/web:$REV" "$img-web:$REV"
           for image in "$img" "$img-web"; do
@@ -99,4 +99,4 @@ jobs:
             docker tag "$image:$REV" "$image:latest"
             docker push "$image:latest"
           done
-          echo "Published TubeHaus $VERSION, revision $REV" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published Baldeddu TV (API $VERSION), revision $REV" >> "$GITHUB_STEP_SUMMARY"
