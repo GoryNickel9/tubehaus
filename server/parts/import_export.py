@@ -311,13 +311,20 @@ def ytlib_parse_import(text, name=""):
 
 def ytlib_import(b):
     text = str(b.get("text") or "")
-    if len(text) > env_int("HT_MAX_IMPORT_CHARS", 40_000_000):
+    extra = b.get("takeoutIds", "")
+    if not isinstance(extra, str):
+        return 400, {"error": "Invalid Takeout IDs"}
+    if len(text) + len(extra) > env_int("HT_MAX_IMPORT_CHARS", 40_000_000):
         return 413, {"error": "This file is too big"}
     p = ytlib_parse_import(text, str(b.get("name") or ""))
     if not p["format"] or not any((p["subs"], p["hist"], p["playlists"], p["wl"], p["likes"])):
         return 400, {"error": "Couldn't find anything to import in this file"}
     if PUBLIC_MODE or guest() or b.get("dry"):
         return 200, dict(p, dry=True)       # the browser merges it into its own library
+    # Fixed-width IDs only. Limit validation and disk use independently of the HTTP body cap.
+    if extra and (p["format"] != "takeout-history" or len(extra) > 11 * 500_000 or
+                  len(extra) % 11 or not re.fullmatch(r"[a-zA-Z0-9_-]+", extra)):
+        return 400, {"error": "Invalid or oversized Takeout ID index"}
     now = int(time.time())
     n = {"format": p["format"], "subs": 0, "hist": 0, "playlists": 0, "videos": 0}
     with yt_lock:
@@ -368,6 +375,8 @@ def ytlib_import(b):
                 else "HP" + secrets.token_hex(8)
             d["playlists"][pid] = {"title": pl["title"] or "Imported", "items": pl["items"][:5000], "updated": now}
             n["playlists"] += 1
+        if extra:
+            _takeout_index(add=(extra[i:i + 11] for i in range(0, len(extra), 11)))
         jsave(_ytlib_file(), d)
     got = _shorts_import(p["shorts"]) if p["shorts"] else None
     if got:

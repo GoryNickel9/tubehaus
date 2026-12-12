@@ -1,5 +1,7 @@
 // App skeleton: router, shared state (my library), cards, popup menus, dialogs
 import { $, $$, el, esc, icon, api, lib, settings, local, toast, copy, fmtTime, fmtViews, ago, exactTime, thumb, normVideo, metaOf, pickThumb, dropCache, PUBLIC, siteName, KEEP, kept } from "./util.js";
+import { incognito } from "./util.js";
+import { whyVideo } from "./personal.js";
 import { Player, audioName } from "./player.js";
 import { knownAvatar } from "./avatars.js";
 import { $t, $tMsg, fmtShort, LANG, LOCALE } from "./i18n.js";
@@ -138,6 +140,12 @@ function paintCardProgress(c) {
   if (!id) return;
   const p = posStore.get(id);
   const watched = isWatchedPos(p);
+  if (watched && c.closest("[data-home-unseen]") && !c.querySelector(".dur.live,.dur.up")) {
+    const row = c.closest(".shorts-shelf,.topic-shelf");
+    c.remove();
+    if (row && !row.querySelector(".card")) row.remove();
+    return;
+  }
   const f = progressFraction(p);
   c.classList.toggle("watched", watched);
   const th = c.querySelector(".th");
@@ -181,19 +189,23 @@ export function ensurePos(id) {
   posInflight.set(id, p);
   return p;
 }
-export async function fillProgress(root) {
-  const cards = $$(".card[data-vid]", root).filter((c) => !c.dataset.pos);
-  const ids = [...new Set(cards.map((c) => c.dataset.vid))].filter((id) => !posStore.has(id));
+export async function fetchPositions(ids, history = null) {
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
     const tokens = new Map(batch.map((id) => [id, posStore.token(id)]));
     try {
-      const d = await lib("pos?ids=" + batch.join(","), { quiet: true });
+      const d = await lib("pos?ids=" + batch.join(",") + (history && !PUBLIC ? "&history=1" : ""), { quiet: true });
+      if (history && Array.isArray(d?.history)) for (const id of d.history) history.add(id);
       for (const id of batch) {
         posStore.applyFetched(id, (d && d[id]) || null, tokens.get(id));
       }
     } catch { break; }
   }
+}
+export async function fillProgress(root) {
+  const cards = $$(".card[data-vid]", root).filter((c) => !c.dataset.pos);
+  const ids = [...new Set(cards.map((c) => c.dataset.vid))].filter((id) => !posStore.has(id));
+  await fetchPositions(ids);
   if (root !== document && !root.isConnected) return;
   for (const c of cards) {
     if (!posStore.has(c.dataset.vid)) continue; // batch failed: leave the card unmarked so the next call retries it
@@ -453,6 +465,7 @@ export function videoMenu(anchor, v, ctx = {}) {
     "<hr>",
     ctx.hist ? mi("unhist", "trash", $t("시청 기록에서 삭제")) : "",
     ctx.pl ? mi("unpl", "trash", $t("재생목록에서 삭제")) : "",
+    v.recReason && !PUBLIC && !incognito.on ? mi("whyRec","info",LANG.startsWith("it") ? "Perché mi viene consigliato?" : "Why this recommendation?") : "",
     ctx.home ? mi("hide", "close", $t("관심 없음")) : "",
     v.authorId ? mi("chan", "account", $t("채널로 이동")) : "",
     v.authorId && !state.lib.subs[v.authorId] ? mi("block", "close", $t("채널 추천 안함")) : "",
@@ -467,6 +480,13 @@ export function videoMenu(anchor, v, ctx = {}) {
     if (a === "share") shareDialog(v);
     if (a === "cast") import("./cast.js").then((m) => m.castTo(v, anchor));
     if (a === "chan") navigate(`/channel/${v.authorId}`);
+    if (a === "whyRec" && v.recReason && !incognito.on) {
+      whyVideo(v,{lang:LANG,escape:esc,dialog,incognito,notify:toast,save:async body=>{
+        const result=await lib("rec",{method:"POST",body});
+        dropCache("/yt/home"); dropCache("/yt/shorts");
+        return result;
+      }});
+    }
     if (a === "hide") {
       state.hidden.add(v.id);
       local.set("hidden", [...state.hidden].slice(-2000));

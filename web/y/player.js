@@ -112,7 +112,7 @@ export function loadShaka() {
   if (window.shaka) return Promise.resolve();
   return shakaP || (shakaP = new Promise((ok, fail) => {
     const s = document.createElement("script");
-    s.src = "/y/lib/shaka-player.compiled.js";
+    s.src = new URL("./lib/shaka-player.compiled.js", import.meta.url).href;
     s.async = true;
     s.onload = () => ok();
     s.onerror = () => { shakaP = null; fail(new Error($t("재생 엔진을 불러오지 못했어요"))); };
@@ -262,7 +262,7 @@ export class Player {
   }
 
   // ------------------------------------------------------------ load
-  async load(info, { start = 0, autoplay = true } = {}) {
+  async load(info, { start = 0, autoplay = true, preloads = null } = {}) {
     this.snd?.level(info.loudnessDb ?? NaN);
     this.rateLoading = true;   // loading resets the rate: no pick until this video's speed is set (below)
     this.root.classList.remove("held2x");   // and a hold for 2x ends: letting go doesn't put the old video's speed on this one
@@ -324,8 +324,24 @@ export class Player {
       // VOD: the server's own list (every quality, VP9 too); the companion's list (MP4 only, so up to 1080p
       // on many videos) only if that fails, e.g. on an older server
       const src = this.live ? info.hlsUrl.replace(/^https?:\/\/[^/]+/, "") : `/api/p/dash/${info.videoId}.mpd`;
+      const prepared = !this.live && preloads?.take(info.videoId, this.sp, this.capHeight());
       try {
-        await this.sp.load(src, this.live ? null : start || 0);
+        if (prepared) {
+          const { abr, streaming, abrFactory, preferredAudioLanguage } = this.sp.getConfiguration();
+          try {
+            await this.sp.load(prepared, 0);
+          } catch (err) {
+            if (err?.code === 7000 || this.info !== info) return;
+            await this.sp.load(src, 0);
+          } finally {
+            // Shaka adopts the preload configuration on load. Restore playback defaults.
+            if (this.info === info) this.sp.configure({
+              abrFactory, preferredAudioLanguage,
+              abr: { useNetworkInformation: abr.useNetworkInformation },
+              streaming: { segmentPrefetchLimit: streaming.segmentPrefetchLimit },
+            });
+          }
+        } else await this.sp.load(src, this.live ? null : start || 0);
       } catch (e) {
         if (e && e.code === 7000) return;   // interrupted by switching to another video
         if (this.live || this.info !== info) { this.onError(e); return; }
@@ -521,7 +537,7 @@ export class Player {
     this.sp.configure({ streaming: { bufferingGoal: goal, bufferBehind: behind } });
   }
   capHeight() {
-    return Math.min(SERVER_MAX_H, this.userCap());
+    return Math.min(SERVER_MAX_H, this.mode === "shorts" ? 1080 : Infinity, this.userCap());
   }
   userCap() {
     // Default: always the best quality, on TVs too. A cap chosen in settings limits it; data saver means 480p or less.
@@ -535,6 +551,15 @@ export class Player {
     if (!this.live) this.restrict(cap);
     const hs = this.heights().filter((t) => Q(t) <= cap);
     if (!hs.length) { const all = this.heights(); if (all.length) this.setQuality(Q(all[all.length - 1])); return; }
+    if (this.mode === "shorts") {
+      // Keep the exact preloaded variant when it already matches the requested resolution.
+      const current = this.curTrack(), target = Q(hs[0]);
+      if (current && Q(current) === target) {
+        this.lockH = target;
+        this.fitBuffer(current);
+      } else this.setQuality(target);
+      return;
+    }
     const top = Math.max(...hs.map((t) => Math.round(t.frameRate || 0)));
     // Settings → Frame rate (#411): resolution first takes the highest height (60 fps at it, pickHeight)
     const h = settings.fpsPref === "res" ? Q(hs[0]) : Q(hs.find((t) => Math.round(t.frameRate || 0) >= top - 1));
@@ -1376,7 +1401,7 @@ export class Player {
     const best = ts.sort((a, b) => (Math.abs(Q(a) - h) - Math.abs(Q(b) - h)) ||
       ((b.videoCodec === cur?.videoCodec) - (a.videoCodec === cur?.videoCodec)) || fps(b) - fps(a) || b.bandwidth - a.bandwidth)[0];
     if (cur && best.id === cur.id) return;
-    this.sp.selectVariantTrack(best, true, 4);
+    this.sp.selectVariantTrack(best, true, this.mode === "shorts" ? 0 : 4);
     this.syncQualityLabel?.();
   }
   /** which language picked last applies: Shorts keep their own (#465), regular videos theirs */
@@ -1385,7 +1410,7 @@ export class Player {
   startAudio() {
     const opts = this.audioOpts();
     if (opts.length < 2) return;
-    const lang = settings[this.audioPref()];
+    const lang = settings[this.audioPref()] ?? settings.audioLang;
     const want = (lang && opts.find((o) => o.lang.split("-")[0] === lang.split("-")[0] && !o.desc && !o.orig)) ||
       opts.find((o) => o.orig);
     if (want && this.curAudio()?.key !== want.key) this.pickAudio(want.key);

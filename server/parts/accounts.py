@@ -203,4 +203,7 @@ def _take_shared_library(user):
         with lk:
             if os.path.exists(src) and not os.path.exists(dst):
                 jsave(dst, jload(src, {}))
+                if src == YTLIB and os.path.isfile(src + ".takeout.sqlite3"):
+                    import shutil
+                    shutil.copyfile(src + ".takeout.sqlite3", dst + ".takeout.sqlite3")
     log("auth", "first account: took over the shared library", every=0)
