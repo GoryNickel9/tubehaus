@@ -14,7 +14,7 @@ export const options = [
   ["daNoAB",true,"Ignora le miniature dei test A/B","Ignore A/B tested thumbnails","Usa la miniatura standard al posto della variante proposta da YouTube.","Prefer the standard image to YouTube’s experiment."],
   ["daHide",true,"Nascondi i dettagli durante il caricamento","Hide details while loading"],
   ["daSaturation",100,"Saturazione miniature","Thumbnail saturation"],
-  ["daService","all","Generazione remota delle miniature","Remote thumbnail generation","Il servizio riceve l’ID del video. In locale si usano le anteprime YouTube, meno precise.","The service receives the video ID. Local rendering uses less precise YouTube previews.",[["all","Su tutte le pagine","All pages"],["lists","Tranne le pagine video","Except watch pages"],["off","Solo locale","Local only"]]],
+  ["daService","all","Generazione remota delle miniature","Remote thumbnail generation","Il servizio esterno riceve l’ID del video. In locale il tuo server estrae un fotogramma a 720p. Se non è disponibile, resta la miniatura originale.","The external service receives the video ID. In local mode your server extracts a 720p frame or keeps the original thumbnail.",[["all","Su tutte le pagine","All pages"],["lists","Tranne le pagine video","Except watch pages"],["off","Solo locale","Local only"]]],
   ["daCasual",false,"Modalità Casual","Casual mode","Mantieni i titoli originali che la comunità ha apprezzato.","Keep original titles endorsed by the community."],
   ["daCasualThumb",false,"Mantieni anche la miniatura in modalità Casual","Keep thumbnails in casual mode"],
   ["daCasualFormat",true,"Formatta i titoli in modalità Casual","Format casual titles"],
@@ -123,6 +123,6 @@ export function presentation(v, data, s, vote = {}) {
   const duration = data?.videoDuration > 0 ? data.videoDuration : v.len;
   // SponsorBlock's fraction already excludes marked segments. Unknown IDs have no segment record.
   const f = Number.isFinite(data?.randomTime) && data.randomTime >= 0 && data.randomTime < 1 ? data.randomTime : fraction(v.id);
-  if (!(duration > 0 && duration < 1000000)) return { ...result, kind: "middle" };
+  if (!(duration > 0 && duration < 1000000)) return result;
   return { ...result, kind: "random", time: duration * f, duration };
 }

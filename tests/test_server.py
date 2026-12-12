@@ -4820,6 +4820,74 @@ class YoutubeiKeptOpen(unittest.TestCase):
                           "https://music.youtube.com", "https://music.youtube.com/", []))
 
 
+class DeArrowFrames(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        self.q = {"v": "MeGKZrga4u8", "t": "196.143"}
+        self.jpeg = b"\xff\xd8image\xff\xd9"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for key, value in [("STATE", tmp.name), ("MAX_HEIGHT", 0), ("_da_misses", ts.collections.OrderedDict()),
+                           ("_da_slots", threading.BoundedSemaphore(2)), ("bot_walled", lambda: False)]:
+            p = patch.object(ts, key, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_bad_input_and_access(self):
+        self.assertTrue(ts.personal("/api/p/yt/daframe"))
+        for change in ({"v": "x/../y"}, {"t": "-1"}, {"t": "1;run"}, {"t": "nan"}, {"t": "1234567"},
+                       {"t": "1.9999"}):
+            self.assertEqual(ts.dearrow_frame(dict(self.q, **change))[0], 400)
+
+    def test_persistent_hit_normalized_time_eviction_and_expiration(self):
+        from unittest.mock import patch
+        q = dict(self.q, t="0")
+        with patch.object(ts, "_da_extract", return_value=self.jpeg) as extract, patch.object(ts, "DA_CACHE_ENTRIES", 1):
+            self.assertEqual(ts.dearrow_frame(q), (200, self.jpeg))
+            self.assertEqual(ts.dearrow_frame(dict(q, t="0.000")), (200, self.jpeg))
+            self.assertEqual(extract.call_count, 1)
+            ts.dearrow_frame(self.q)
+            ts.dearrow_frame(q)
+            self.assertEqual(extract.call_count, 3)
+            with patch.object(ts.time, "time", return_value=time.time() + ts.DA_CACHE_TTL + 1):
+                ts.dearrow_frame(q)
+            self.assertEqual(extract.call_count, 4)
+
+    def test_busy_or_failed_never_returns_preview_sprite(self):
+        from unittest.mock import patch
+        with patch.object(ts, "_da_extract", side_effect=ts.subprocess.TimeoutExpired("ffmpeg", 15)) as extract:
+            with ts._da_slots, ts._da_slots:
+                self.assertEqual(ts.dearrow_frame(self.q)[0], 503)
+            self.assertEqual(ts.dearrow_frame(self.q)[0], 404)
+            self.assertEqual(ts.dearrow_frame(self.q)[0], 404)
+            self.assertEqual(extract.call_count, 1)
+
+    def test_only_selected_mp4_fragment_reaches_decoder(self):
+        from unittest.mock import patch
+        index = Sidx.box(0, 1000, 4, [(100, 5000), (200, 2000)])
+        head = b"init" + index
+        url = "https://r1.googlevideo.com/videoplayback?id=test"
+        f = {"height": 720, "width": 1280, "mimeType": 'video/mp4; codecs="avc1.42"', "url": url,
+             "indexRange": {"start": 4, "end": len(head) - 1}, "initRange": {"start": 0, "end": 3}}
+        data = {"videoDetails": {"videoId": self.q["v"]}, "playabilityStatus": {"status": "OK"},
+                "streamingData": {"adaptiveFormats": [f]}}
+        with patch.object(ts, "it_call", return_value=data), patch.object(ts, "_da_range", side_effect=[head, b"v"*200]) as read, \
+                patch.object(ts.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = self.jpeg
+            self.assertEqual(ts._da_extract(self.q["v"], 5.25), self.jpeg)
+            self.assertEqual(read.call_args_list[0].args, (url, 0, len(head)))
+            self.assertEqual(read.call_args_list[1].args, (url, len(head) + 104, 200))
+            self.assertEqual(run.call_args.kwargs["input"], b"init" + b"v"*200)
+            self.assertIn("0.250000", run.call_args.args[0])
+            self.assertNotIn(url, run.call_args.args[0])
+            for change in ({"url": "https://example.com/videoplayback?a"}, {"height": 90},
+                           {"indexRange": {"start": 4, "end": ts.DA_MAX_HEADER}}):
+                with patch.dict(f, change):
+                    self.assertIsNone(ts._da_extract(self.q["v"], 0))
+            self.assertEqual(read.call_count, 2)
+
+
 class Sidx(unittest.TestCase):
     @staticmethod
     def box(version, timescale, first_offset, refs, earliest=0):

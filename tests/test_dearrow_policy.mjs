@@ -6,6 +6,7 @@ const result = (data, s = {}, vote) => presentation(v, data, { ...prefs, ...s },
 assert.equal(fraction(v.id), 0.10208578361198306);
 assert.equal(result(null).text, "Ho provato il gioco");
 assert.equal(result(null).kind, "random");
+assert.equal(presentation({...v,len:0},null,prefs).kind,"original");
 assert.equal(result(null).time.toFixed(3), "155.170");
 assert.equal(result({ randomTime:0.32, videoDuration:100 }).time, 32);
 assert.equal(result({ randomTime:0, videoDuration:null }).time, 0);

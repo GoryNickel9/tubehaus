@@ -59,6 +59,38 @@ assert.equal(title.title, "Original");
 assert.equal(image.src, "/original.jpg");
 console.log("dearrow: ok");
 
+// A rejected thumbnail must leave the original in place until the 720p frame is ready.
+let frame = null, size = 160;
+image.after = node => { frame = node; };
+globalThis.Image = class {
+  constructor() { this.naturalWidth = size; this.naturalHeight = size * 9 / 16; }
+  async decode() {}
+  remove() { frame = null; }
+};
+card.dataset.daLength = "120";
+settings.daFallback = "random";
+settings.dearrow = true;
+await tick();
+image.onerror();
+await tick();
+assert.equal(image.src, "/original.jpg");
+assert.equal(frame, null);
+size = 1280;
+settings.daService = "off";
+await tick();
+assert.equal(frame.src, "/api/p/yt/daframe?v=dQw4w9WgXcQ&t=0");
+settings.dearrow = false;
+assert.equal(frame, null);
+assert.equal(image.src, "/original.jpg");
+settings.daService = "all";
+settings.dearrow = true;
+await tick();
+assert.equal(frame, null);
+image.onerror();
+await tick();
+assert.equal(frame.naturalWidth, 1280);
+settings.dearrow = false;
+
 const { remoteThumb, preferences } = await import("../web/y/dearrow.js");
 assert.equal(remoteThumb(id, 1, { daService:"off" }, false), null);
 assert.equal(remoteThumb(id, 1, { daService:"lists" }, true), null);

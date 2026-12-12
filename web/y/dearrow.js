@@ -74,7 +74,7 @@ function restore(node) {
     img.classList?.remove("da-avatar", "da-blank");
   }
   s.button?.remove();
-  s.canvas?.remove();
+  s.frame?.remove();
   node.classList.remove?.("da-pending", "da-title-pending", "da-frame-pending", "da-active");
   node.style?.removeProperty("--da-lines");
   node.style?.removeProperty("--da-sat");
@@ -100,28 +100,18 @@ export function remoteThumb(id, sec, s = settings, watch = location.pathname ===
     host + "/api/v1/getThumbnail?videoID=" + id + "&time=" + time;
 }
 
-// No video stream is opened. Crop the closest preceding tile from YouTube's seek previews.
-async function localFrame(node, state, id, result) {
+// The browser never enlarges a seek-bar sprite. Keep the original under a full-size
+// frame until it has decoded, and discard late results when the card changes.
+async function serverFrame(node, state, id, time) {
   if (!current(node, state)) return;
-  const meta = await api("/api/p/yt/dameta?kind=frames&v=" + id, { quiet: true, ttl: 900000 });
-  const sb = meta.frames?.at(-1);
-  if (!current(node, state) || !sb?.count) return;
-  const { storyboardWidth: cols, storyboardHeight: rows, width: w, height: h } = sb;
-  if (!(w > 0 && h > 0 && w <= 1280 && h <= 720 && rows > 0 && cols > 0)) return;
-  const dur = meta.duration || result.duration || state.len;
-  const sec = result.time ?? dur / 2;
-  const i = Math.min(sb.count - 1, Math.floor(sb.interval ? sec * 1000 / sb.interval : sec * sb.count / dur));
-  const path = sb.templateUrl.replace(/^https:\/\/i\.ytimg\.com\/sb\//, "/sb/i/").replace("$M", Math.floor(i / (cols * rows)));
-  if (!path.startsWith("/sb/i/" + id + "/")) return;
-  const sheet = new Image();
-  sheet.src = path;
-  await sheet.decode();
-  if (!current(node, state)) return;
-  const canvas = document.createElement("canvas");
-  canvas.width = w; canvas.height = h; canvas.className = "da-frame";
-  canvas.getContext("2d").drawImage(sheet, (i % cols) * w, (Math.floor(i / cols) % rows) * h, w, h, 0, 0, w, h);
-  state.canvas = canvas;
-  state.img.after(canvas);
+  const frame = new Image();
+  frame.className = "da-frame";
+  frame.alt = "";
+  frame.src = "/api/p/yt/daframe?v=" + id + "&t=" + (+time.toFixed(3));
+  await frame.decode();
+  if (!current(node, state) || frame.naturalWidth < 1280 || frame.naturalHeight < 720) return;
+  state.frame = frame;
+  state.img.after(frame);
 }
 
 function showImage(node, state, v, result) {
@@ -149,11 +139,7 @@ function showImage(node, state, v, result) {
   if (pos) { set(thumb(v.id, "hq" + pos)); return; }
   if (result.time == null) return;
   const render = () => {
-    if (result.kind === "random") {
-      const n = Math.min(3, 1 + Math.floor(3 * result.time / result.duration));
-      set(thumb(v.id, "hq" + n));
-    }
-    if (typeof Image !== "undefined") previews(() => localFrame(node, state, v.id, result));
+    if (typeof Image !== "undefined") previews(() => serverFrame(node, state, v.id, result.time));
   };
   const url = remoteThumb(v.id, result.time, settings, globalThis.location?.pathname === "/watch");
   if (url) set(url, render);
