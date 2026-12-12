@@ -40,7 +40,10 @@ object Rhythm {
         // the hour: three hours that have at least half of them
         val byHour = IntArray(24)
         for (x in local) byHour[((x.mod(86400L)) / 3600).toInt()]++
-        val best = (0 until 24).maxByOrNull { h -> byHour[(h + 23) % 24] + byHour[h] + byHour[(h + 1) % 24] }!!
+        // Tied three-hour windows should centre on the actual upload peak, including at midnight.
+        val best = (0 until 24).maxWithOrNull(compareBy<Int> { h ->
+            byHour[(h + 23) % 24] + byHour[h] + byHour[(h + 1) % 24]
+        }.thenBy { byHour[it] })!!
         if ((byHour[(best + 23) % 24] + byHour[best] + byHour[(best + 1) % 24]) * 2 >= t.size)
             parts += tr(if (parts.isEmpty()) "Usually uploads around {t}" else "around {t}").replace("{t}", "${best.toString().padStart(2, '0')}:00")
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")

@@ -263,6 +263,13 @@ class ServerSyncWatchedTest {
     }
 
     @Test
+    fun emptyServerKeepsDeviceGroups() = withSyncEnv { _, store, sync, dir ->
+        store.newGroup("DeviceGroup")
+        sync.sync(pull = true)
+        assertEquals(listOf("DeviceGroup"), Store(dir).lib.value.groups.map { it.name })
+    }
+
+    @Test
     fun newServerRoundTripPersistsAndPreservesLibrary() = withSyncEnv { srv, store, sync, dir ->
         val ch = "UC" + "c".repeat(22)
         val wlVideo = Video("wwwwwwwwwww", "WL Vid", "Channel A", ch, lengthSec = 600)
@@ -291,7 +298,7 @@ class ServerSyncWatchedTest {
         assertTrue(reloadedMark.isWatched(wlVideo.id))
         assertEquals(listOf(wlVideo.id), reloadedMark.lib.value.wl.map { it.id })
         assertEquals(listOf(likedVideo.id), reloadedMark.lib.value.likes.map { it.id })
-        assertEquals(listOf("DeviceGroup"), reloadedMark.lib.value.groups.map { it.name })
+        assertEquals(listOf("Tech"), reloadedMark.lib.value.groups.map { it.name })
 
         val unmarkErr = sync.setWatched(wlVideo, false)
         assertNull(unmarkErr)
@@ -308,7 +315,7 @@ class ServerSyncWatchedTest {
         assertEquals(listOf(wlVideo.id), reloadedUnmark.lib.value.wl.map { it.id })
         assertEquals(listOf(likedVideo.id), reloadedUnmark.lib.value.likes.map { it.id })
         assertEquals(listOf("ddddddddddd"), reloadedUnmark.lib.value.dislikes)
-        assertEquals(listOf("DeviceGroup"), reloadedUnmark.lib.value.groups.map { it.name })
+        assertEquals(listOf("Tech"), reloadedUnmark.lib.value.groups.map { it.name })
     }
 
     @Test

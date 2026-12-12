@@ -23,6 +23,11 @@ class RhythmTest {
         assertEquals("Uploads about every 3 days · around 19:00", Rhythm.line(t, 9 * 3600))
     }
 
+    @Test fun peakAtTheEndOfTheDay() {
+        val t = (0 until 6).map { mon + it * 3 * day + 23 * 3600 }
+        assertEquals("Uploads about every 3 days · around 23:00", Rhythm.line(t, 0))
+    }
+
     @Test fun tooFewSaysNothing() {
         assertNull(Rhythm.line(listOf(mon, mon + day), 0))
     }
